@@ -62,8 +62,8 @@ imenu y navegación.  Necesita la gramática @code{tree-sitter-kotlin} de fwcd."
   ;; Para actualizar: nuevo commit de
   ;;   git ls-remote https://github.com/fwcd/tree-sitter-kotlin HEAD
   ;; y `guix hash -rx' sobre el checkout.
-  (let ((commit "1852ea17b7f60fb3f9d84e0b1555d56b46b39fb1")
-        (revision "0"))
+  (let ((commit "d6af96d2e23ef0a8ff5ab512864378cf08fba311")
+        (revision "1"))
     (package
       (inherit tree-sitter-kotlin)
       (version (git-version "0.3.8" revision commit))
@@ -75,4 +75,4 @@ imenu y navegación.  Necesita la gramática @code{tree-sitter-kotlin} de fwcd."
                (commit commit)))
          (file-name (git-file-name "tree-sitter-kotlin" version))
          (sha256
-          (base32 "088kh5cy57jnysscpfb9lg6h0vnmj0pcwdy85x9x5nkjwk5514gf")))))))
+          (base32 "135lz0shdcrg36symyqn59ckd8rl5zzjqy9i8mg8indybxidzm6s")))))))
