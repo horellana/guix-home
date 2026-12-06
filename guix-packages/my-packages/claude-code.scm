@@ -28,7 +28,7 @@
 (define-public claude-code
   (package
     (name "claude-code")
-    (version "2.1.331")
+    (version "2.1.336")
     (source
      (origin
        (method url-fetch)
@@ -36,7 +36,7 @@
              "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/"
              "claude-code-linux-x64-" version ".tgz"))
        (sha256
-        (base32 "09iavbk24aj75qvv0am15b467678k62dha7733p7j9vddr8xzai9"))))
+        (base32 "0q12shbqwbbai5vpri8r08swrs6yiqw819c293f7zi0vab682ifk"))))
     (build-system copy-build-system)
     (arguments
      `(#:install-plan '(("claude" "libexec/claude"))
