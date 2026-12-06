@@ -190,6 +190,7 @@
 (define my-utils-packages
   (list
    rsync
+   modprobed-db
    p7zip
    rtorrent
    nautilus
@@ -519,8 +520,13 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 	     (home-mcron-configuration
 	      (jobs
 	       (list
+		;; módulos cargados, para recortar el kernel (thinkpad-linux-kernel, tarea 4.2)
 		#~(job
-		   '(next-minute (range 0 60 15)) 
+		   '(next-minute (range 0 60 10))
+		   #$(file-append modprobed-db "/bin/modprobed-db storesilent")
+		   "modprobed-db-store")
+		#~(job
+		   '(next-minute (range 0 60 15))
 		   #$random-wallpaper-script
 		   "random-wallpaper-job")
 		#~(job
