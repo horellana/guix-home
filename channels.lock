@@ -12,7 +12,7 @@
        (name 'thinkpad-p14s-gen1-amd)
        (url "https://github.com/horellana/thinkpad-p14s-gen1-amd")
        (branch "master")
-       (commit "4dbe3a4cf81431e175568d644747742ea8065d2c")
+       (commit "9a5e7d7e77e3143f4a04cb3c8cdcdbd401ffe7d4")
        (introduction
         (make-channel-introduction
          "9c49ca2256e0bed8841ff0986bffc6c119c2dd3c"
