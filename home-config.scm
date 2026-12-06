@@ -675,5 +675,14 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		      (make-channel-introduction
 		       "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
 		       (openpgp-fingerprint
-			"2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5")))))
+			"2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+	       (channel
+		     (name 'thinkpad-p14s-gen1-amd)
+		     (url "https://github.com/horellana/thinkpad-p14s-gen1-amd")
+		     (branch "master")
+		     (introduction
+		      (make-channel-introduction
+		       "9c49ca2256e0bed8841ff0986bffc6c119c2dd3c"
+		       (openpgp-fingerprint
+			"8D21 3830 A8C5 37BD 9C68  3D31 DDD6 A68B 1976 7006")))))
 	      %default-channels))))))
