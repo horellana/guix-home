@@ -21,6 +21,7 @@
  (gnu home services shepherd)
  
  (gnu packages bash)
+ (gnu packages virtualization)
  (gnu packages base)
  (gnu packages emacs)
  (gnu packages emacs-xyz)
@@ -191,6 +192,7 @@
   (list
    rsync
    modprobed-db
+   qemu
    p7zip
    rtorrent
    nautilus
