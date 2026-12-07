@@ -650,6 +650,10 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
     (simple-service 'dotfiles
 		    home-files-service-type
 		    (list 
+		     ;; Intérprete ELF que lleva grabado claude-code (%claude-code-interpreter
+		     ;; en guix-packages/my-packages/claude-code.scm): misma glibc que su
+		     ;; LD_LIBRARY_PATH.  Si cambias esta ruta, cambia también aquella.
+		     `(".local/ld.so" ,(file-append glibc "/lib/ld-linux-x86-64.so.2"))
 		     `(".rtorrent.rc" ,(local-file "rtorrent/rtorrent.rc"))
 		     `(".local/share/applications/google-chrome.desktop" ,(local-file "chrome/google-chrome-vulkan.desktop"))
 		     `(".local/share/applications/steam-guix.desktop" ,(local-file "steam/steam.desktop"))

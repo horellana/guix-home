@@ -4,9 +4,16 @@
 ;;; que `home-config.scm` añade con add-to-load-path.  No hay copia en $HOME.
 ;;;
 ;;; NOTA: el binario lo compila Bun y `patchelf` lo rompe (segfault), porque al
-;;; reescribir el ELF se invalidan offsets que Bun lleva grabados.  Por eso NO
-;;; se parchea: se deja intacto en libexec/ y bin/claude es un wrapper que lo
-;;; lanza con el ld.so de glibc del store (--library-path).
+;;; reescribir el ELF se invalidan offsets que Bun lleva grabados.  Por eso no
+;;; se usa patchelf: solo se sobrescriben IN SITU los 27 bytes del PT_INTERP
+;;; (/lib64/ld-linux-x86-64.so.2, que en Guix no existe) con
+;;; %claude-code-interpreter, una ruta igual de corta o más que home-config.scm
+;;; enlaza al ld.so de glibc.  Ningún offset se mueve.
+;;;
+;;; Por qué no lanzarlo con `ld.so --library-path ... claude`: entonces
+;;; /proc/self/exe (process.execPath) es ld.so, y Claude Code genera en el
+;;; snapshot de shell funciones grep/find que hacen `exec -a ugrep <ld.so> -G
+;;; ...`, que fallan siempre.  Ejecutado directamente, execPath es el binario.
 ;;;
 ;;; Para actualizar de versión:
 ;;;   1. cambia (version ...).
@@ -25,6 +32,11 @@
   #:use-module (gnu packages linux)    ;alsa-lib (dlopen: libasound)
   #:use-module (gnu packages python))  ;python3 (hooks de plugins, p.ej. governor)
 
+;; Ruta del intérprete ELF que se graba en el binario.  Tiene que caber en el
+;; PT_INTERP original (27 bytes) y existir: home-config.scm crea el enlace
+;; ~/.local/ld.so -> glibc/lib/ld-linux-x86-64.so.2.
+(define-public %claude-code-interpreter "/home/hector/.local/ld.so")
+
 (define-public claude-code
   (package
     (name "claude-code")
@@ -40,14 +52,59 @@
     (build-system copy-build-system)
     (arguments
      `(#:install-plan '(("claude" "libexec/claude"))
-       ;; El binario se deja intacto (ver nota arriba): nada de strip ni de
-       ;; validar/parchear RUNPATH; lo resuelve el wrapper vía el loader.
+       #:modules ((guix build copy-build-system)
+                  (guix build utils)
+                  (rnrs bytevectors)
+                  (rnrs io ports))
+       ;; Solo se toca el PT_INTERP (ver nota arriba): nada de strip ni de
+       ;; validar/parchear RUNPATH; las bibliotecas las da LD_LIBRARY_PATH.
        #:phases
        (modify-phases %standard-phases
          (delete 'strip)
          (delete 'validate-runpath)
          (delete 'make-dynamic-linker-cache)
-         (add-after 'install 'wrap-loader
+         (add-after 'install 'set-interpreter
+           ;; Sobrescribe el texto del PT_INTERP sin cambiar su tamaño ni
+           ;; ningún offset; falla si el binario no trae el intérprete esperado.
+           (lambda* (#:key outputs #:allow-other-keys)
+             (let* ((real (string-append (assoc-ref outputs "out")
+                                         "/libexec/claude"))
+                    (old  (string->utf8 "/lib64/ld-linux-x86-64.so.2"))
+                    (new  (string->utf8 ,%claude-code-interpreter))
+                    (port (begin (make-file-writable real)
+                                 (open-file real "r+b")))
+                    (u16  (lambda (bv i) (bytevector-u16-ref bv i (endianness little))))
+                    (u32  (lambda (bv i) (bytevector-u32-ref bv i (endianness little))))
+                    (u64  (lambda (bv i) (bytevector-u64-ref bv i (endianness little))))
+                    (hdr  (get-bytevector-n port 64))
+                    (phoff (u64 hdr #x20))
+                    (phent (u16 hdr #x36))
+                    (phnum (u16 hdr #x38)))
+               (let loop ((i 0))
+                 (when (= i phnum)
+                   (error "claude: sin PT_INTERP" real))
+                 (seek port (+ phoff (* i phent)) SEEK_SET)
+                 (let ((ph (get-bytevector-n port phent)))
+                   (if (= (u32 ph 0) 3)          ;PT_INTERP
+                       (let* ((off  (u64 ph 8))
+                              (size (u64 ph 32))
+                              (cur  (begin (seek port off SEEK_SET)
+                                           (get-bytevector-n port size)))
+                              (want (make-bytevector size 0))
+                              (pad  (make-bytevector size 0)))
+                         (bytevector-copy! old 0 want 0 (bytevector-length old))
+                         (unless (bytevector=? cur want)
+                           (error "claude: PT_INTERP inesperado" (utf8->string cur)))
+                         (unless (< (bytevector-length new) size)
+                           (error "claude: intérprete demasiado largo"
+                                  ,%claude-code-interpreter))
+                         (bytevector-copy! new 0 pad 0 (bytevector-length new))
+                         (seek port off SEEK_SET)
+                         (put-bytevector port pad))
+                       (loop (+ i 1)))))
+               (close-port port)
+               #t)))
+         (add-after 'set-interpreter 'wrap
            (lambda* (#:key inputs outputs #:allow-other-keys)
              (let* ((out     (assoc-ref outputs "out"))
                     (real    (string-append out "/libexec/claude"))
@@ -55,7 +112,6 @@
                     (bash    (assoc-ref inputs "bash-minimal"))
                     (python  (assoc-ref inputs "python"))
                     (glibc   (assoc-ref inputs "glibc"))
-                    (ld      (string-append glibc "/lib/ld-linux-x86-64.so.2"))
                     (libpath (string-append
                               glibc                            "/lib:"
                               (assoc-ref inputs "libsecret")   "/lib:"
@@ -66,8 +122,8 @@
                    (format port "#!~a/bin/bash
 export LD_LIBRARY_PATH=\"~a${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"
 export PATH=\"~a/bin${PATH:+:$PATH}\"
-exec ~a --library-path \"~a\" ~a \"$@\"~%"
-                           bash libpath python ld libpath real)))
+exec ~a \"$@\"~%"
+                           bash libpath python real)))
                (chmod bin #o555)
                #t))))))
     (inputs
@@ -82,8 +138,7 @@ exec ~a --library-path \"~a\" ~a \"$@\"~%"
     (description
      "Claude Code es la CLI oficial de Anthropic para programación agéntica.
 Este paquete instala el binario nativo precompilado (Bun) para Linux x86_64 que
-se distribuye en npm.  El binario se deja sin modificar y se ejecuta a través de
-un wrapper que invoca el enlazador dinámico de glibc, ya que parchearlo lo
-corrompe.")
+se distribuye en npm.  Solo se reescribe in situ su intérprete ELF (patchelf lo
+corrompe) y se lanza con un wrapper que fija LD_LIBRARY_PATH.")
     (license (license:nonfree
               "https://www.anthropic.com/legal/commercial-terms"))))
