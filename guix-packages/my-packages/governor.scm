@@ -23,7 +23,7 @@
 (define-public governor
   (package
     (name "governor")
-    (version "0.2.5")
+    (version "0.2.7")
     (source
      (origin
        (method git-fetch)
@@ -32,7 +32,7 @@
              (commit (string-append "v" version))))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "02w6hkqp88ngv1y9s0myhkraiwb4lzr9pk8hh0di5qn2vdp50sng"))))
+        (base32 "0gq7qxbfxk133b66p8lmpwcypb2c2ghss55lbah7scpqmgdhp882"))))
     (build-system copy-build-system)
     (arguments
      `(#:install-plan '(("." "share/governor"))))
