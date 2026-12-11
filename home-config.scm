@@ -708,8 +708,10 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		     `(".config/gtk-4.0/settings.ini" ,(local-file "gtk/gtk4.ini"))
 		     ;; libadwaita no usa temas GTK: solo lee este gtk.css.
 		     `(".config/gtk-4.0/gtk.css" ,(local-file "gtk/libadwaita.css"))
-		     ;; Copia de Flat-Remix Darkest solo con GTK2/3: si GTK_THEME
-		     ;; apuntara al tema completo, su gtk-4.0 romperia libadwaita.
+		     ;; Copia de Flat-Remix Darkest solo con GTK2/3.  Sin gtk-4.0 a
+		     ;; proposito: libadwaita cargaria su CSS (via GTK_THEME o el
+		     ;; gtk-theme del portal) y se rompe.  Las apps GTK4 se tinen
+		     ;; con ~/.config/gtk-4.0/gtk.css.
 		     `(".local/share/themes/Flat-Remix-Darkest-GTK3/index.theme"
 		       ,(file-append flat-remix-gtk-theme "/share/themes/Flat-Remix-GTK-Blue-Darkest/index.theme"))
 		     `(".local/share/themes/Flat-Remix-Darkest-GTK3/gtk-2.0"

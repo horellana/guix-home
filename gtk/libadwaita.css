@@ -29,3 +29,12 @@
   --thumbnail-bg-color: #111111;
 }
 
+
+/* Apps GTK4 sin libadwaita (pavucontrol) usan el tema Default de GTK,
+   que no siempre lee las variables de arriba: se fuerzan a negro. */
+window.background, headerbar, .titlebar, notebook > header,
+notebook > stack, scrolledwindow > viewport, .view, list,
+row:not(:selected), actionbar, actionbar > revealer > box {
+  background-color: #000000;
+}
+headerbar, notebook > header { border-color: #222222; }
