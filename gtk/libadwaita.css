@@ -1,0 +1,31 @@
+/* Negro puro estilo "modo oscuro de Hacker News" para apps libadwaita
+   (Nautilus, etc.). libadwaita no usa temas GTK: solo lee
+   ~/.config/gtk-4.0/gtk.css. El modo oscuro lo fuerza
+   ADW_DEBUG_COLOR_SCHEME en home-config.scm. */
+:root {
+  --accent-bg-color: #2777ff;
+  --accent-color: #5c9bff;
+  --window-bg-color: #000000;
+  --window-fg-color: #e0e0e0;
+  --view-bg-color: #000000;
+  --view-fg-color: #e0e0e0;
+  --headerbar-bg-color: #000000;
+  --headerbar-fg-color: #e0e0e0;
+  --headerbar-backdrop-color: #000000;
+  --headerbar-shade-color: #222222;
+  --sidebar-bg-color: #000000;
+  --sidebar-fg-color: #e0e0e0;
+  --sidebar-backdrop-color: #000000;
+  --sidebar-shade-color: #222222;
+  --secondary-sidebar-bg-color: #000000;
+  --secondary-sidebar-backdrop-color: #000000;
+  /* Superficies flotantes un poco más claras para que se distingan. */
+  --card-bg-color: #111111;
+  --card-fg-color: #e0e0e0;
+  --dialog-bg-color: #0a0a0a;
+  --dialog-fg-color: #e0e0e0;
+  --popover-bg-color: #111111;
+  --popover-fg-color: #e0e0e0;
+  --thumbnail-bg-color: #111111;
+}
+

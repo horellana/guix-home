@@ -34,6 +34,7 @@
  (gnu packages admin)
  (gnu packages tmux)
  (gnu packages gnome)
+ (gnu packages gnome-xyz)
  (gnu packages polkit)
  (gnu packages compression)
  (gnu packages curl)
@@ -92,6 +93,7 @@
 
  (guix packages)
  (guix build-system pyproject)
+ (guix build-system copy)
  ((guix licenses) #:prefix license:)
  (gnu packages check)
  (gnu packages python-web)
@@ -229,7 +231,24 @@
 (define my-icons-packages
   (list
    hicolor-icon-theme
-   adwaita-icon-theme))
+   adwaita-icon-theme
+   flat-remix-icon-theme))
+
+;; Fija los valores por defecto de GSettings (no hay dconf): el hook glib-schemas
+;; del perfil compila este .override junto a gsettings-desktop-schemas.
+(define gtk-theme-gsettings-override
+  (package
+    (name "gtk-theme-gsettings-override")
+    (version "0.1.0")
+    (source (local-file "gtk/99_gtk-theme.gschema.override"))
+    (build-system copy-build-system)
+    (arguments
+     (list #:install-plan
+           #~'(("99_gtk-theme.gschema.override" "share/glib-2.0/schemas/"))))
+    (home-page #f)
+    (synopsis "Tema GTK por defecto en GSettings")
+    (description "Override de esquema que fija org.gnome.desktop.interface.")
+    (license license:gpl3+)))
 
 (define my-other-packages
   (list
@@ -248,7 +267,9 @@
    polkit-gnome
    network-manager-applet
    blueman
-   gnome-themes-extra      
+   gnome-themes-extra
+   flat-remix-gtk-theme
+   gtk-theme-gsettings-override
    gsettings-desktop-schemas
    
    gnupg
@@ -635,7 +656,15 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 
     (simple-service 'wayland-env-vars-service
 		    home-environment-variables-service-type
-		    `(("GTK_THEME" . "Adwaita:dark")
+		    `(;; Sin GTK_THEME: aunque apunte a un tema sin gtk-4.0, rompe
+		      ;; libadwaita. GTK3 toma el tema del override de GSettings.
+		      ;; Fuerza el modo oscuro de libadwaita sin depender de que el
+		      ;; portal de settings sirva color-scheme.
+		      ("ADW_DEBUG_COLOR_SCHEME" . "prefer-dark")
+		      ;; Los wrappers de Guix (p. ej. xdg-desktop-portal-gtk) anteponen su
+		      ;; propio gsettings-desktop-schemas en XDG_DATA_DIRS y no verian el
+		      ;; override del tema; GSETTINGS_SCHEMA_DIR tiene prioridad.
+		      ("GSETTINGS_SCHEMA_DIR" . "$HOME/.guix-home/profile/share/glib-2.0/schemas")
 		      ("GDK_BACKEND" . "wayland")
 		      ("MOZ_ENABLE_WAYLAND" . "1")      
 		      ("XDG_CURRENT_DESKTOP" . "sway")  
@@ -675,7 +704,22 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		     `(".config/kanshi/config" ,(local-file "kanshi/config"))
 		     `(".gtkrc-2.0" ,(local-file "gtk/gtkrc-2.0"))
 		     `(".config/gtk-3.0/settings.ini" ,(local-file "gtk/gtk3.ini"))
-		     `(".config/gtk-4.0/settings.ini" ,(local-file "gtk/gtk4.ini"))))
+		     `(".config/gtk-3.0/gtk.css" ,(local-file "gtk/gtk3.css"))
+		     `(".config/gtk-4.0/settings.ini" ,(local-file "gtk/gtk4.ini"))
+		     ;; libadwaita no usa temas GTK: solo lee este gtk.css.
+		     `(".config/gtk-4.0/gtk.css" ,(local-file "gtk/libadwaita.css"))
+		     ;; Copia de Flat-Remix Darkest solo con GTK2/3: si GTK_THEME
+		     ;; apuntara al tema completo, su gtk-4.0 romperia libadwaita.
+		     `(".local/share/themes/Flat-Remix-Darkest-GTK3/index.theme"
+		       ,(file-append flat-remix-gtk-theme "/share/themes/Flat-Remix-GTK-Blue-Darkest/index.theme"))
+		     `(".local/share/themes/Flat-Remix-Darkest-GTK3/gtk-2.0"
+		       ,(file-append flat-remix-gtk-theme "/share/themes/Flat-Remix-GTK-Blue-Darkest/gtk-2.0"))
+		     ;; GTK2 (p. ej. pinentry en modo gtk2) no busca temas en
+		     ;; XDG_DATA_DIRS, solo en ~/.themes y en su propio prefijo.
+		     `(".themes/Flat-Remix-Darkest-GTK3/gtk-2.0"
+		       ,(file-append flat-remix-gtk-theme "/share/themes/Flat-Remix-GTK-Blue-Darkest/gtk-2.0"))
+		     `(".local/share/themes/Flat-Remix-Darkest-GTK3/gtk-3.0"
+		       ,(file-append flat-remix-gtk-theme "/share/themes/Flat-Remix-GTK-Blue-Darkest/gtk-3.0"))))
     
     (service home-channels-service-type
 	     (append

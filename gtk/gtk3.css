@@ -1,0 +1,12 @@
+/* Fondo negro puro sobre Flat-Remix Darkest (que usa #0d0d0d/#1f1f1f). */
+@define-color theme_bg_color #000000;
+@define-color theme_base_color #000000;
+
+window, .background, headerbar, .titlebar, .sidebar,
+placessidebar, placessidebar list, notebook > stack,
+scrolledwindow viewport, .view, treeview.view, textview text,
+iconview, list, row:not(:selected) {
+  background-color: #000000;
+}
+
+headerbar, .titlebar { border-bottom: 1px solid #222222; }

@@ -1,0 +1,7 @@
+# Sin dconf, GSettings usa el backend en memoria y GTK3/4 en Wayland leen
+# tema e iconos de aqui (ignoran gtk-theme-name/gtk-icon-theme-name de
+# settings.ini).
+[org.gnome.desktop.interface]
+gtk-theme='Flat-Remix-Darkest-GTK3'
+icon-theme='Flat-Remix-Blue-Dark'
+color-scheme='prefer-dark'
