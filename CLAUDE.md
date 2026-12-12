@@ -55,7 +55,24 @@ Defined inline in `home-config.scm`:
 
 When editing a Shepherd service, remember the gexp/staging split: `#$(file-append pkg "/bin/x")` resolves a store path at build time, `#~(...)` is runtime code. Mixing them up is the most common failure mode in this file.
 
+## Rule: every app follows the same theme
+
+Every graphical app must match the desktop theme. When adding or configuring an app, theme it too; if it does not read GTK themes, copy the palette into its own config (as `mako/config` and `wofi/style.css` do).
+
+- **Theme:** Flat-Remix-GTK-Blue-Darkest, pushed to pure black. Icons: Flat-Remix-Blue-Dark. Font: Noto Sans 11.
+- **Palette:** background `#000000`, raised surfaces (popovers, inputs, cards) `#111111`, borders/separators `#222222`, text `#e0e0e0`, dimmed text `#7d7d7c`, accent `#2777ff`.
+- **Where it lives:** `gtk/gtkrc-2.0` + `gtk/gtk3.ini` + `gtk/gtk3.css` (GTK2/3), `gtk/libadwaita.css` → `~/.config/gtk-4.0/gtk.css` (libadwaita and plain GTK4), `gtk/99_gtk-theme.gschema.override` (GSettings defaults), `mako/config`, `wofi/style.css`.
+
+Pitfalls already paid for:
+- **Never set `GTK_THEME`.** Even pointing at a theme without `gtk-4.0`, it breaks libadwaita (Nautilus). For the same reason the local theme `Flat-Remix-Darkest-GTK3` deliberately ships only `gtk-2.0`/`gtk-3.0`: libadwaita also loads a `gtk-4.0` it finds via the portal's `gtk-theme`.
+- There is no dconf: GTK3/4 and `xdg-desktop-portal-gtk` read theme/icons from GSettings *defaults*, which is why the `.gschema.override` package exists, and `GSETTINGS_SCHEMA_DIR` is set because Guix wrappers prepend their own schemas to `XDG_DATA_DIRS`. `settings.ini` alone is ignored on Wayland.
+- GTK2 (e.g. pinentry's gtk2 fallback) only looks in `~/.themes`, not `XDG_DATA_DIRS`.
+- Session env changes (`home-environment-variables-service-type`) need a sway re-login; the tmux server and the portals keep the old environment until restarted.
+- Chrome only follows the theme via its own "GTK" appearance setting, which lives in Chrome's mutable profile and is set by hand.
+
 ## Conventions
+
+- **Commit and push after every completed task, without asking.** Once a change is applied (`guix home reconfigure` succeeded) and verified, commit it and push straight to `master` (the only branch; no PRs). This is the user's standing authorization for this repo and overrides the global "ask before pushing" default. One commit per task, Conventional Commits in Spanish (`feat(gtk): …`, `fix(emacs): …`). Commits are GPG-signed, so pinentry may prompt the user.
 
 - This file is read on a system where `git` lives in the user profile; it may not be on `PATH` in every non-login shell — invoke via full path or a login shell if a bare `git` fails.
 - `.gitignore` excludes `*.db` (zathura's SQLite progress DB), Emacs lock/autosave junk (`*#*#`) and Rust build output (`target/`, `src/rust_out`).
