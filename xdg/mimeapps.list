@@ -1,0 +1,18 @@
+# Aplicaciones por defecto (XDG).  Gestionado por guix home: el destino
+# es de solo lectura, así que "Abrir con… → predeterminado" desde
+# Nautilus no persiste; los cambios se hacen aquí.
+[Default Applications]
+x-scheme-handler/http=google-chrome.desktop
+x-scheme-handler/https=google-chrome.desktop
+x-scheme-handler/about=google-chrome.desktop
+x-scheme-handler/unknown=google-chrome.desktop
+text/html=google-chrome.desktop
+x-scheme-handler/magnet=transmission-gtk.desktop
+application/x-bittorrent=transmission-gtk.desktop
+image/png=imv.desktop
+image/jpeg=imv.desktop
+image/gif=imv.desktop
+image/webp=imv.desktop
+image/bmp=imv.desktop
+image/tiff=imv.desktop
+image/svg+xml=imv.desktop
