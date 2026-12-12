@@ -16,3 +16,9 @@ image/webp=imv.desktop
 image/bmp=imv.desktop
 image/tiff=imv.desktop
 image/svg+xml=imv.desktop
+application/pdf=org.pwmt.zathura.desktop
+
+# org.pwmt.zathura.desktop no declara application/pdf en su MimeType:
+# se asocia aquí para que GIO lo acepte como manejador.
+[Added Associations]
+application/pdf=org.pwmt.zathura.desktop;
