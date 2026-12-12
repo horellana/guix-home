@@ -61,7 +61,7 @@ Every graphical app must match the desktop theme. When adding or configuring an 
 
 - **Theme:** Flat-Remix-GTK-Blue-Darkest, pushed to pure black. Icons: Flat-Remix-Blue-Dark. Font: Noto Sans 11.
 - **Palette:** background `#000000`, raised surfaces (popovers, inputs, cards) `#111111`, borders/separators `#222222`, text `#e0e0e0`, dimmed text `#7d7d7c`, accent `#2777ff`.
-- **Where it lives:** `gtk/gtkrc-2.0` + `gtk/gtk3.ini` + `gtk/gtk3.css` (GTK2/3), `gtk/libadwaita.css` → `~/.config/gtk-4.0/gtk.css` (libadwaita and plain GTK4), `gtk/99_gtk-theme.gschema.override` (GSettings defaults), `mako/config`, `wofi/style.css`.
+- **Where it lives:** `gtk/gtkrc-2.0` + `gtk/gtk3.ini` + `gtk/gtk3.css` (GTK2/3), `gtk/libadwaita.css` → `~/.config/gtk-4.0/gtk.css` (libadwaita and plain GTK4), `gtk/99_gtk-theme.gschema.override` (GSettings defaults), `mako/config`, `wofi/style.css`, `waybar/style.css`, `swaylock/config` (error red `#bf1717`, Flat-Remix's own).
 
 Pitfalls already paid for:
 - **Never set `GTK_THEME`.** Even pointing at a theme without `gtk-4.0`, it breaks libadwaita (Nautilus). For the same reason the local theme `Flat-Remix-Darkest-GTK3` deliberately ships only `gtk-2.0`/`gtk-3.0`: libadwaita also loads a `gtk-4.0` it finds via the portal's `gtk-theme`.
