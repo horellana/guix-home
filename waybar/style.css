@@ -6,9 +6,12 @@
     min-height: 0;
 }
 
+/* Paleta del tema GTK (ver CLAUDE.md): negro, texto #e0e0e0,
+   bordes #222222, atenuado #7d7d7c, acento #2777ff. */
 window#waybar {
-    background: rgba(0, 0, 0, 0.8);
-    color: #ffffff;
+    background: #000000;
+    color: #e0e0e0;
+    border-bottom: 1px solid #222222;
 }
 
 /* --- WORKSPACES --- */
@@ -16,30 +19,30 @@ window#waybar {
 #workspaces button {
     padding: 0 10px;
     background: transparent;
-    color: #888888;
+    color: #7d7d7c;
 }
 
 #workspaces button:hover {
     box-shadow: inherit;
     text-shadow: inherit;
-    background: #1a1a1a;
-    color: #ffffff;
+    background: #111111;
+    color: #e0e0e0;
 }
 
 #workspaces button.focused {
-    background: #ffffff;
-    color: #000000;
+    background: #2777ff;
+    color: #ffffff;
 }
 
 #workspaces button.urgent {
-    background-color: #333333;
-    color: #ffffff;
+    background-color: #222222;
+    color: #2777ff;
     font-weight: bold;
 }
 
 /* --- CENTER WINDOW TITLE --- */
 #window {
-    color: #cccccc;
+    color: #e0e0e0;
     font-weight: bold;
 }
 
@@ -48,7 +51,7 @@ window#waybar {
 #clock, #battery, #backlight, #cpu, #custom-gpu, #memory, #disk, #custom-weather, #custom-warp, #network, #pulseaudio, #mic, #tray, #mode {
     padding: 0 10px;
     margin: 0 0;
-    color: #ffffff;
+    color: #e0e0e0;
     background-color: transparent;
 }
 
@@ -66,7 +69,7 @@ window#waybar {
 #custom-weather:hover,
 #custom-warp:hover,
 #backlight:hover {
-    background-color: #1a1a1a;
+    background-color: #111111;
 }
 
 #custom-warp.connected {
@@ -74,29 +77,29 @@ window#waybar {
 }
 
 #custom-warp.disconnected {
-    color: #888888;
+    color: #7d7d7c;
 }
 
 #pulseaudio.muted,
 #mic.muted {
-    color: #888888;
+    color: #7d7d7c;
     text-decoration: line-through;
 }
 
 /* BATTERY States */
 #battery.charging {
-    color: #ffffff;
+    color: #e0e0e0;
     text-decoration: underline;
 }
 
 #battery.warning:not(.charging) {
-    color: #000000;
-    background-color: #ffffff;
+    color: #ffffff;
+    background-color: #2777ff;
 }
 
 #battery.critical:not(.charging) {
-    background-color: #ffffff;
-    color: #000000;
+    background-color: #2777ff;
+    color: #ffffff;
     animation-name: blink;
     animation-duration: 0.5s;
     animation-timing-function: linear;
@@ -107,6 +110,6 @@ window#waybar {
 @keyframes blink {
     to {
         background-color: #000000;
-        color: #ffffff;
+        color: #e0e0e0;
     }
 }
