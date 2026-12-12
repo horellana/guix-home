@@ -1,0 +1,48 @@
+# Indicador de swaylock con la paleta del tema GTK (ver CLAUDE.md).
+# random-wallpaper-lock pasa la imagen por línea de comandos; esto solo
+# define colores y fuente. Colores en rrggbb[aa].
+font=Noto Sans
+font-size=22
+indicator-radius=110
+indicator-thickness=8
+show-failed-attempts
+ignore-empty-password
+
+# Reposo / escribiendo
+inside-color=000000cc
+ring-color=222222
+line-color=00000000
+separator-color=00000000
+text-color=e0e0e0
+key-hl-color=2777ff
+bs-hl-color=7d7d7c
+
+# Borrado
+inside-clear-color=000000cc
+ring-clear-color=7d7d7c
+line-clear-color=00000000
+text-clear-color=e0e0e0
+
+# Verificando
+inside-ver-color=000000cc
+ring-ver-color=2777ff
+line-ver-color=00000000
+text-ver-color=e0e0e0
+
+# Contraseña incorrecta (#bf1717 es el color de error de Flat-Remix)
+inside-wrong-color=000000cc
+ring-wrong-color=bf1717
+line-wrong-color=00000000
+text-wrong-color=e0e0e0
+
+# Bloq Mayús
+inside-caps-lock-color=000000cc
+ring-caps-lock-color=2777ff
+line-caps-lock-color=00000000
+text-caps-lock-color=e0e0e0
+caps-lock-key-hl-color=e0e0e0
+caps-lock-bs-hl-color=7d7d7c
+
+layout-bg-color=000000cc
+layout-border-color=222222
+layout-text-color=e0e0e0
