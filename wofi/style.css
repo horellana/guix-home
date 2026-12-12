@@ -1,33 +1,33 @@
-/* ~/.config/wofi/style.css */
+/* ~/.config/wofi/style.css
+   Misma paleta que el tema GTK (gtk/libadwaita.css) y mako: negro puro,
+   texto #e0e0e0, bordes #222222 y acento azul #2777ff de Flat-Remix. */
 
 window {
     margin: 0px;
-    border: 2px solid gray; /* Stark white border for high contrast */
-    background-color: rgba(0, 0, 0, 0.8); /* Pure black background */
-    border-radius: 0px;        /* Sharp corners usually fit high-contrast better */
-    font-family: monospace;
-    font-size: 16px;
+    border: 1px solid #222222;
+    background-color: #000000;
+    border-radius: 6px;
+    font-family: "Noto Sans";
+    font-size: 15px;
 }
 
 #input {
-    margin: 5px;
-    border: 1px solid gray; /* White border to define input box */
-    background-color: rgba(0, 0, 0, 0.8); /* Pure black input */
-    color: #ffffff;            /* White text */
-    border-radius: 0px;
-    padding: 5px;
+    margin: 8px;
+    border: 1px solid #222222;
+    background-color: #111111;
+    color: #e0e0e0;
+    border-radius: 6px;
+    padding: 6px;
 }
 
-#inner-box {
-    margin: 5px;
-    background-color: #000000;
-    background-color: transparent;
+#input:focus {
+    border-color: #2777ff;
 }
 
+#inner-box,
 #outer-box {
-    margin: 5px;
+    margin: 4px;
     border: none;
-    background-color: #000000;
     background-color: transparent;
 }
 
@@ -36,20 +36,23 @@ window {
     border: none;
 }
 
-#text {
-    margin: 5px;
-    border: none;
-    color: #ffffff; /* Bright white text for unselected items */
+#entry {
+    padding: 4px;
+    border-radius: 6px;
 }
 
-/* The currently selected item */
+#text {
+    margin: 4px;
+    border: none;
+    color: #e0e0e0;
+}
+
 #entry:selected {
-    background-color: gray; /* Inverted white background for selection */
-    border-radius: 0px;
+    background-color: #2777ff;
     border: none;
 }
 
 #entry:selected #text {
-    color: #000000; /* Pure black text for selected item */
+    color: #ffffff;
     font-weight: bold;
 }
