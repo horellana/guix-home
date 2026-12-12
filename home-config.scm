@@ -86,10 +86,7 @@
  (my-packages openspec)
  (my-packages kotlin-lsp)
  (my-packages kotlin-ts-mode)
- (my-packages docker-compose)
  (my-scripts set-wallpaper)
- (gnu packages docker)
- (gnu packages containers)
 
  (guix packages)
  (guix build-system pyproject)
@@ -182,13 +179,7 @@
 	;; hacen falta para compilar y para que el servidor importe el proyecto.
 	kotlin-lsp
 	gradle
-	(list openjdk "jdk")
-
-	;; Contenedores: el motor es Podman rootless (servicio de sistema en
-	;; /etc/config.scm); el CLI de docker y Compose v2 hablan con su socket
-	;; (ver podman-services más abajo).
-	docker-cli
-	docker-compose-v2))
+	(list openjdk "jdk")))
 
 (define my-utils-packages
   (list
@@ -462,51 +453,6 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
     my-swayidle-service
 
     (service home-dbus-service-type)
-
-    ;; Podman rootless con API compatible con Docker en
-    ;; $XDG_RUNTIME_DIR/podman/podman.sock (DOCKER_HOST apunta ahí).
-    ;; podman-healthchecks suple los timers de systemd que Podman usa para
-    ;; correr los healthchecks: sin ellos nunca pasan de "starting" y
-    ;; `docker compose up --wait` se queda esperando.
-    (simple-service 'podman-services
-		    home-shepherd-service-type
-		    (list
-		     (shepherd-service
-		      (documentation "Podman API service (Docker-compatible socket).")
-		      (provision '(podman-api))
-		      (start #~(make-forkexec-constructor
-				(list #$(file-append bash "/bin/bash") "-c"
-				      (string-append
-				       "export PATH=/run/privileged/bin:$PATH; "
-				       "exec " #$(file-append podman "/bin/podman")
-				       " system service --time=0"
-				       " unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"))
-				#:log-file (string-append (getenv "HOME") "/.local/share/shepherd/podman-api.log")))
-		      (stop #~(make-kill-destructor)))
-
-		     (shepherd-service
-		      (documentation "Run Podman container healthchecks every 5 seconds.")
-		      (provision '(podman-healthchecks))
-		      (requirement '(podman-api))
-		      (start #~(make-forkexec-constructor
-				(list #$(file-append bash "/bin/bash") "-c"
-				      (string-append
-				       "export PATH=/run/privileged/bin:$PATH; "
-				       "p=" #$(file-append podman "/bin/podman") "; "
-				       "while sleep 5; do "
-				       "for c in $($p ps -q --filter health=starting"
-				       " --filter health=healthy --filter health=unhealthy); do "
-				       "$p healthcheck run $c >/dev/null 2>&1 & "
-				       "done; wait; done"))
-				#:log-file (string-append (getenv "HOME") "/.local/share/shepherd/podman-healthchecks.log")))
-		      (stop #~(make-kill-destructor)))))
-
-    ;; Compose v2 como plugin del CLI: `docker compose ...`.
-    (simple-service 'docker-cli-plugins
-		    home-files-service-type
-		    (list `(".docker/cli-plugins/docker-compose"
-			    ,(file-append docker-compose-v2
-					  "/libexec/docker/cli-plugins/docker-compose"))))
 
     (simple-service 'steam-tray-icon
                 home-xdg-data-files-service-type
