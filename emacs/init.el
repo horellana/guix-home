@@ -150,7 +150,7 @@
 (use-package embark
   :bind (("C-." . embark-act))
   :init (setq prefix-help-command #'embark-prefix-help-command))
-(use-package embark-consult)
+(use-package embark-consult :after (embark consult))
 
 (use-package corfu
   :init (progn
@@ -249,7 +249,8 @@
                               (or (getenv "XDG_CACHE_HOME") "~/.cache")))))))
 
 (use-package eldoc-box :after eldoc :bind (("C-c K" . eldoc-box-help-at-point)))
-(use-package yasnippet :config (yas-global-mode 1))
+;; Cargar todos los snippets cuesta ~0,9 s: se difiere a 2 s de inactividad.
+(use-package yasnippet :defer 2 :config (yas-global-mode 1))
 (use-package yasnippet-snippets :after (yasnippet))
 
 (use-package smartparens-config
@@ -301,8 +302,9 @@
 
 (use-package dumb-jump
   :ensure t
-  :config (progn
-	   (add-hook 'xref-backend-functions #'dumb-jump-xref-activate)))
+  :defer t
+  ;; dumb-jump-xref-activate tiene autoload: basta con registrar el hook.
+  :init (add-hook 'xref-backend-functions #'dumb-jump-xref-activate))
 
 (use-package geiser
   :hook (scheme-mode . geiser-mode)
