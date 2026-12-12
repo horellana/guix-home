@@ -17,6 +17,17 @@ image/bmp=imv.desktop
 image/tiff=imv.desktop
 image/svg+xml=imv.desktop
 application/pdf=org.pwmt.zathura.desktop
+video/mp4=vlc.desktop
+video/x-matroska=vlc.desktop
+video/webm=vlc.desktop
+video/quicktime=vlc.desktop
+video/x-msvideo=vlc.desktop
+video/mpeg=vlc.desktop
+video/ogg=vlc.desktop
+video/x-flv=vlc.desktop
+video/3gpp=vlc.desktop
+video/x-ms-wmv=vlc.desktop
+video/mp2t=vlc.desktop
 
 # org.pwmt.zathura.desktop no declara application/pdf en su MimeType:
 # se asocia aquí para que GIO lo acepte como manejador.
