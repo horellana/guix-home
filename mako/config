@@ -1,0 +1,23 @@
+# Notificaciones con los colores del tema GTK (Flat-Remix Darkest en
+# negro puro, ver gtk/libadwaita.css). mako no lee temas GTK.
+font=Noto Sans 11
+background-color=#000000
+text-color=#e0e0e0
+border-color=#222222
+progress-color=over #2777ff
+border-size=1
+border-radius=6
+padding=12
+margin=12
+width=380
+icons=1
+icon-path=/home/hector/.guix-home/profile/share/icons/Flat-Remix-Blue-Dark
+max-icon-size=48
+default-timeout=8000
+
+[urgency=low]
+text-color=#7d7d7c
+
+[urgency=critical]
+border-color=#2777ff
+default-timeout=0

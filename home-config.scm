@@ -226,7 +226,8 @@
    wofi
    wl-clipboard
    foot
-   grim))
+   grim
+   mako))
 
 (define my-icons-packages
   (list
@@ -704,6 +705,7 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		     `(".emacs.d/init.el" ,(local-file "emacs/init.el"))
 		     `(".config/foot/foot.ini" ,(local-file "foot/foot.ini"))
 		     `(".config/sway/config" ,(local-file "sway/sway.conf"))
+		     `(".config/mako/config" ,(local-file "mako/config"))
 		     `(".config/kanshi/config" ,(local-file "kanshi/config"))
 		     `(".gtkrc-2.0" ,(local-file "gtk/gtkrc-2.0"))
 		     `(".config/gtk-3.0/settings.ini" ,(local-file "gtk/gtk3.ini"))
