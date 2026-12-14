@@ -67,13 +67,22 @@ window#waybar {
 #pulseaudio:hover,
 #mic:hover,
 #custom-weather:hover,
+#custom-audio-idle:hover,
 #custom-warp:hover,
 #backlight:hover {
     background-color: #111111;
 }
 
-#custom-audio-idle {
+#custom-audio-idle.off {
+    color: #7d7d7c;
+}
+
+#custom-audio-idle.audio {
     color: #2777ff;
+}
+
+#custom-audio-idle.manual {
+    color: #e0e0e0;
 }
 
 #custom-warp.connected {

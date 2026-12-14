@@ -406,6 +406,13 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
                                       "export SWAYSOCK=$(find /run/user/$(id -u) -name 'sway-ipc.*.sock' -print -quit);"
                                       "export WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-1};"
                                       
+                                      ;; Manual mode (waybar eye click creates the flag):
+                                      ;; only lock before sleep, no idle timeouts.
+                                      "if [ -e /run/user/$(id -u)/idle-manual ]; then"
+                                      (string-append "exec " #$(file-append swayidle "/bin/swayidle")
+                                                     " -w before-sleep " #$random-wallpaper-lock ";")
+                                      "fi;"
+
                                       ;; 2. Start swayidle
                                       ;; We use 'exec' so swayidle takes over the bash PID.
                                       (string-append "exec " #$(file-append swayidle "/bin/swayidle") " -w")
