@@ -1,0 +1,10 @@
+#!/bin/sh
+# Copia la imagen del portapapeles de Wayland al portapapeles del Mac
+# (host "mac" de ~/.ssh/config), para pegarla con Ctrl+V en Claude Code
+# dentro de una sesión SSH.  Silencioso y sin fallar: si el Mac no
+# responde, se rinde a los 3 s de conexión y como máximo a los 15 s en total.
+wl-paste -t image/png 2>/dev/null \
+  | timeout 15 ssh -o BatchMode=yes -o ConnectTimeout=3 mac \
+      'cat > /tmp/clip.png && osascript -e "set the clipboard to (read (POSIX file \"/tmp/clip.png\") as «class PNGf»)"' \
+      >/dev/null 2>&1
+exit 0
