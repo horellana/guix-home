@@ -568,7 +568,13 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		 (name "rpi 192.168.100.17")
 		 (host-name "192.168.100.17")
 		 (user "hector")
-		 (identity-file "~/.ssh/id_rpi"))))))
+		 (identity-file "~/.ssh/id_rpi"))
+		(openssh-host
+		 (name "mac 192.168.100.165")
+		 (host-name "192.168.100.165")
+		 (port 2222)
+		 (user "hector")
+		 (identity-file "~/.ssh/id_mac"))))))
 
     (simple-service 'guix-emacs-config
 		    home-files-service-type
