@@ -31,7 +31,33 @@
   (envrc-global-mode))
 
 ;; ... (Keep your existing use-package blocks) ...
-(use-package ef-themes :config (load-theme 'ef-winter))
+;; Tema del sistema (ver CLAUDE.md): modus-vivendi ya tiene fondo #000000;
+;; se ajustan a la paleta común el texto, superficies, bordes y el acento
+;; azul #2777ff.  Los colores de sintaxis se dejan los de modus.
+(use-package modus-themes
+  :ensure nil
+  :init
+  (setq modus-vivendi-palette-overrides
+        '((bg-main "#000000")
+          (fg-main "#e0e0e0")
+          (fg-dim "#7d7d7c")
+          (bg-dim "#111111")
+          (bg-inactive "#111111")
+          (bg-active "#222222")
+          (border "#222222")
+          (fringe bg-main)
+          (cursor "#2777ff")
+          (bg-hl-line "#111111")
+          (bg-region "#183f8c")
+          (fg-region unspecified)
+          (bg-completion "#183f8c")
+          (bg-mode-line-active "#111111")
+          (fg-mode-line-active "#e0e0e0")
+          (border-mode-line-active "#222222")
+          (bg-mode-line-inactive "#000000")
+          (fg-mode-line-inactive "#7d7d7c")
+          (border-mode-line-inactive "#222222")))
+  :config (load-theme 'modus-vivendi t))
 ;; (use-package doom-themes :config (load-theme 'doom-laserwave t))
 ;; (use-package doom-modeline :defer t :init (doom-modeline-mode 1))
 ;; (use-package all-the-icons :after (doom-modeline) :if (display-graphic-p))
