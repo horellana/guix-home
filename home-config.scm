@@ -86,6 +86,7 @@
  (my-packages openspec)
  (my-packages kotlin-lsp)
  (my-packages kotlin-ts-mode)
+ (my-packages claude-manager)
  (my-scripts set-wallpaper)
 
  (guix packages)
@@ -135,6 +136,8 @@
    emacs-evil-commentary
    emacs-evil-org
    emacs-envrc
+   ;; Panel de sesiones de Claude Code; trae su claude-code.el fijado.
+   emacs-claude-manager
 
    ;; Guix development
    emacs-guix

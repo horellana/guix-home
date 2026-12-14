@@ -355,6 +355,10 @@
         '("~/.config/guix/current/share/guile/site/3.0"
           "~/.config/guix/current/lib/guile/3.0/site-ccache")))
 
+;; Panel de sesiones de Claude Code (paquete emacs-claude-manager de Guix).
+(use-package claude-manager
+  :commands (claude-manager))
+
 (eval-after-load "org"
   '(progn
      (setq org-log-done 'time
