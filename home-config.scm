@@ -432,6 +432,23 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
                               ;; 4. Log File
                               ;; The parenthesis is now CORRECTLY placed after this argument.
                               #:log-file (string-append (getenv "HOME") "/.local/share/shepherd/swayidle.log")))
+                    (stop #~(make-kill-destructor)))
+                   ;; Mientras suene audio (un video en Chrome, mpv…) pone un
+                   ;; idle inhibitor de Wayland: swayidle no bloquea, no apaga
+                   ;; la pantalla ni suspende. Al terminar, el conteo empieza de cero.
+                   (shepherd-service
+                    (provision '(audio-idle-inhibit))
+                    (requirement '(pipewire-pulse))
+                    (auto-start? #f)
+                    (documentation "Inhibe el idle de sway mientras se reproduce audio.")
+                    (start #~(make-forkexec-constructor
+                              (list #$(file-append sway-audio-idle-inhibit
+                                                   "/bin/sway-audio-idle-inhibit"))
+                              #:environment-variables
+                              (cons (string-append "WAYLAND_DISPLAY="
+                                                   (or (getenv "WAYLAND_DISPLAY") "wayland-1"))
+                                    (default-environment-variables))
+                              #:log-file (string-append (getenv "HOME") "/.local/share/shepherd/audio-idle-inhibit.log")))
                     (stop #~(make-kill-destructor))))))))
 
 (home-environment
