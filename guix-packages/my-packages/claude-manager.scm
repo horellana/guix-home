@@ -53,8 +53,8 @@
       (license license:asl2.0))))
 
 (define-public emacs-claude-manager
-  (let ((commit "d5c89b6b3d2a9aa207043b7f129722c28f2b37c6")
-        (revision "0"))
+  (let ((commit "b46fe85cef237d984de84ffe2ed93e00af3b3f80")
+        (revision "1"))
     (package
       (name "emacs-claude-manager")
       (version (git-version "0.1.0" revision commit))
@@ -66,7 +66,7 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "004s9fvkijwiilrlxlsr457lw00vifpw1f76v8l6lb719w1h60xv"))))
+          (base32 "0zdsc33w93il4ng3vk3z70qwnid42rps57lpnwmhwvgfmcsbiqk6"))))
       (build-system emacs-build-system)
       (arguments
        (list
