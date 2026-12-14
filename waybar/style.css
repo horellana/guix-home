@@ -48,7 +48,7 @@ window#waybar {
 
 /* --- RIGHT MODULES --- */
 
-#clock, #battery, #backlight, #cpu, #custom-gpu, #memory, #disk, #custom-weather, #custom-warp, #network, #pulseaudio, #mic, #tray, #mode {
+#clock, #battery, #backlight, #cpu, #custom-gpu, #memory, #disk, #custom-weather, #custom-warp, #custom-audio-idle, #network, #pulseaudio, #mic, #tray, #mode {
     padding: 0 10px;
     margin: 0 0;
     color: #e0e0e0;
@@ -70,6 +70,10 @@ window#waybar {
 #custom-warp:hover,
 #backlight:hover {
     background-color: #111111;
+}
+
+#custom-audio-idle {
+    color: #2777ff;
 }
 
 #custom-warp.connected {

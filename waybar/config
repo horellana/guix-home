@@ -5,7 +5,7 @@
     "spacing": 4,
     "modules-left": ["sway/workspaces", "sway/mode"],
     "modules-center": [],
-    "modules-right": ["idle_inhibitor", "custom/weather", "pulseaudio", "pulseaudio#mic", "cpu", "custom/gpu", "memory", "disk", "custom/warp", "network", "battery", "clock", "tray"],
+    "modules-right": ["custom/audio-idle", "idle_inhibitor", "custom/weather", "pulseaudio", "pulseaudio#mic", "cpu", "custom/gpu", "memory", "disk", "custom/warp", "network", "battery", "clock", "tray"],
 
     "sway/workspaces": {
         "disable-scroll": true,
@@ -27,6 +27,20 @@
 	    "activated": "",  // Eye open (Awake)
 	    "deactivated": "" // Eye closed (Can sleep)
 	}
+    },
+    // Ojo azul mientras el audio (video, llamada…) impide bloquear/suspender.
+    // El programa emite JSON en cada cambio; sin audio el texto queda vacío y el módulo se oculta.
+    "custom/audio-idle": {
+	"exec": "sh ~/.config/waybar/scripts/audio-idle.sh",
+	"return-type": "json",
+	"format": "{icon}",
+	"format-icons": {
+	    "output": "",
+	    "input": "",
+	    "output-input": "",
+	    "none": ""
+	},
+	"tooltip-format": "Sin bloqueo ni suspensión: hay audio en curso"
     },
     "custom/weather": {
 	"format": "{}",

@@ -213,6 +213,7 @@
    kanshi
    swaylock
    swayidle
+   sway-audio-idle-inhibit
    waybar      
    wofi
    wl-clipboard
@@ -668,6 +669,7 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		     `(".config/waybar/scripts/weather.sh" ,(local-file "waybar/scripts/weather.sh"))
 		     `(".config/waybar/scripts/warp.sh" ,(local-file "waybar/scripts/warp.sh"))
 		     `(".config/waybar/scripts/speedtest.sh" ,(local-file "waybar/scripts/speedtest.sh"))
+		     `(".config/waybar/scripts/audio-idle.sh" ,(local-file "waybar/scripts/audio-idle.sh"))
 		     `(".config/wofi/style.css" ,(local-file "wofi/style.css"))
 		     `(".local/bin/audio-output-switch" ,(local-file "scripts/audio-output-switch.sh" #:recursive? #t))
 		     `(".tmux.conf" ,(local-file "tmux/tmux.conf"))
