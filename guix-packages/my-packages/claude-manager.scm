@@ -28,8 +28,8 @@
   #:use-module (gnu packages web))
 
 (define-public emacs-claude-manager
-  (let ((commit "b9a01b84dccd917b370ec9f805eac6d631931de2")
-        (revision "2"))
+  (let ((commit "8428c072292e0a2ff0d645f3722208e52422c4a1")
+        (revision "3"))
     (package
       (name "emacs-claude-manager")
       (version (git-version "0.1.0" revision commit))
@@ -41,7 +41,7 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "1c6zkl3k65hch1yfmb0x681a4f7p83jwgpzgssafcfbaylpp1j0d"))))
+          (base32 "0iv5ii32i6far152j27hwx6vgq03cqikhyj6dzsgwc16ivyh2qn2"))))
       (build-system emacs-build-system)
       (arguments
        (list
