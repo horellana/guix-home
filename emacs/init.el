@@ -391,6 +391,9 @@
 (add-hook 'window-setup-hook #'toggle-frame-maximized)
 (add-to-list 'default-frame-alist '(undecorated . t))
 (set-frame-font "Noto Sans Mono Medium 18" nil t)
+;; Glifos del indicador de Claude Code (✢✳✶✻✽❯): fuente con métricas ≤ la base,
+;; para que la línea no cambie de altura en cada fotograma.
+(set-fontset-font t '(#x2700 . #x27BF) "DejaVu Sans Mono")
 
 (custom-set-faces
 '(flymake-note    ((t (:underline (:style line :color "#00aa00"))))) 
@@ -414,7 +417,7 @@
     (set-frame-parameter
      nil 'alpha-background
      (if (or (not alpha) (= alpha 100))
-	 95
+	 99
        100))))
 
 (horellana/toggle-frame-transparency)
