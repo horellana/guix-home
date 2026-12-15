@@ -8,13 +8,11 @@
 ;;;   3. recalcula el hash:
 ;;;        git clone https://github.com/horellana/emacs-claude-manager pkg
 ;;;        cd pkg && git checkout <commit> && guix hash -rx .
-;;;   4. si su manifest.scm cambió el commit de claude-code.el, cámbialo
-;;;      también en `emacs-claude-code-pinned'.
+;;;   4. revisa `Package-Requires' en claude-manager.el por si cambian las
+;;;      dependencias de Emacs.
 ;;;
-;;; Necesita claude-code.el en un commit concreto de stevemolitor: el
-;;; `emacs-claude-code' 0.10.1 de Guix empaqueta otro código, sin la API que
-;;; usa (claude-code-program-switches, claude-code-event-hook).  Por eso va
-;;; `emacs-claude-code-pinned' aquí, copiado del manifest.scm de upstream.
+;;; Desde b9a01b8 corre las sesiones en su propia terminal sobre eat; ya no
+;;; usa claude-code.el.
 ;;;
 ;;; El script bin/claude-manager-hook se instala junto a los .el: el paquete
 ;;; lo busca relativo a su propio directorio.  En runtime usa claude, jq,
@@ -29,32 +27,9 @@
   #:use-module (gnu packages emacs-xyz)
   #:use-module (gnu packages web))
 
-(define-public emacs-claude-code-pinned
-  (let ((commit "03199df8b3a1e9cd4857f0851f7a912ba524aff3")
-        (revision "0"))
-    (package
-      (name "emacs-claude-code-pinned")
-      (version (git-version "0.4.5" revision commit))
-      (source
-       (origin
-         (method git-fetch)
-         (uri (git-reference
-               (url "https://github.com/stevemolitor/claude-code.el")
-               (commit commit)))
-         (file-name (git-file-name name version))
-         (sha256
-          (base32 "1yd5h2zb47nc4s9fdx48nv3l346qxidc537af33hj4mqidc6n0p5"))))
-      (build-system emacs-build-system)
-      (arguments (list #:tests? #f))
-      (propagated-inputs (list emacs-transient emacs-eat emacs-inheritenv))
-      (home-page "https://github.com/stevemolitor/claude-code.el")
-      (synopsis "Integración de Claude Code en Emacs")
-      (description "Corre la CLI de Claude Code en un buffer de terminal de Emacs.")
-      (license license:asl2.0))))
-
 (define-public emacs-claude-manager
-  (let ((commit "b46fe85cef237d984de84ffe2ed93e00af3b3f80")
-        (revision "1"))
+  (let ((commit "b9a01b84dccd917b370ec9f805eac6d631931de2")
+        (revision "2"))
     (package
       (name "emacs-claude-manager")
       (version (git-version "0.1.0" revision commit))
@@ -66,7 +41,7 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "0zdsc33w93il4ng3vk3z70qwnid42rps57lpnwmhwvgfmcsbiqk6"))))
+          (base32 "1c6zkl3k65hch1yfmb0x681a4f7p83jwgpzgssafcfbaylpp1j0d"))))
       (build-system emacs-build-system)
       (arguments
        (list
@@ -75,7 +50,7 @@
         #:tests? #f
         #:include #~(cons "^bin/" %default-include)))
       (propagated-inputs
-       (list emacs-claude-code-pinned emacs-eat emacs-transient jq))
+       (list emacs-eat emacs-transient jq))
       (home-page "https://github.com/horellana/emacs-claude-manager")
       (synopsis "Panel de sesiones de Claude Code lanzadas desde Emacs")
       (description

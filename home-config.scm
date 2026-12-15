@@ -136,7 +136,7 @@
    emacs-evil-commentary
    emacs-evil-org
    emacs-envrc
-   ;; Panel de sesiones de Claude Code; trae su claude-code.el fijado.
+   ;; Panel de sesiones de Claude Code (terminal propia sobre eat).
    emacs-claude-manager
 
    ;; Guix development
