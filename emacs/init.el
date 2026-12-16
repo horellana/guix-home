@@ -295,7 +295,10 @@
   :config (progn
 	    (which-key-mode)))
 
-(use-package evil :init (evil-mode 1))
+(use-package evil :init (evil-mode 1)
+  ;; Terminales eat (también las sesiones de claude-manager): las teclas van a
+  ;; la terminal, así que arrancan en estado emacs, no en normal.
+  :config (evil-set-initial-state 'eat-mode 'emacs))
 (use-package evil-leader
   :after evil
   :config
