@@ -59,7 +59,27 @@
           (border-mode-line-inactive "#222222")))
   :config (load-theme 'modus-vivendi t))
 ;; (use-package doom-themes :config (load-theme 'doom-laserwave t))
-;; (use-package doom-modeline :defer t :init (doom-modeline-mode 1))
+;; Modeline: los modos secundarios (yas, SP, envrc…) quedan ocultos; el estado
+;; de evil va como icono.  Colores de la paleta del escritorio: la barra y lo
+;; resaltado en el acento #2777ff, el fondo lo pone modus (bg-mode-line-active).
+(use-package doom-modeline
+  :init (doom-modeline-mode 1)
+  :custom
+  (doom-modeline-height 28)
+  (doom-modeline-bar-width 4)
+  (doom-modeline-buffer-file-name-style 'truncate-upto-project)
+  (doom-modeline-minor-modes nil)
+  (doom-modeline-modal-icon t)
+  (doom-modeline-buffer-encoding nil)
+  :custom-face
+  (doom-modeline-bar ((t (:background "#2777ff"))))
+  (doom-modeline-bar-inactive ((t (:background "#222222"))))
+  (doom-modeline-buffer-file ((t (:foreground "#e0e0e0" :weight bold))))
+  (doom-modeline-project-dir ((t (:foreground "#2777ff" :weight bold))))
+  (doom-modeline-info ((t (:foreground "#2777ff"))))
+  (doom-modeline-evil-emacs-state ((t (:foreground "#7d7d7c"))))
+  (doom-modeline-evil-normal-state ((t (:foreground "#2777ff"))))
+  (doom-modeline-evil-insert-state ((t (:foreground "#e0e0e0")))))
 ;; (use-package all-the-icons :after (doom-modeline) :if (display-graphic-p))
 
 ;; ... (Keep Vertico, Consult, etc.) ...

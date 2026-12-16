@@ -167,7 +167,9 @@
 	font-cica
 	font-google-noto-sans-cjk
 	font-google-noto-serif-cjk
-	font-google-noto-emoji))
+	font-google-noto-emoji
+	;; Iconos de doom-modeline (nerd-icons usa "Symbols Nerd Font Mono").
+	font-nerd-symbols))
 
 (define my-dev-packages
   (list gnu-make
