@@ -66,7 +66,8 @@
 ;; trae variante Regular: si el icono hereda el peso medium, Emacs no encuentra
 ;; la fuente y pinta cuadros vacíos.  Registrarla en el fontset para los rangos
 ;; de nerd-icons hace que se use sin importar el peso.
-(use-package nerd-icons :config (nerd-icons-set-font))
+;; En terminal (-nw) no hay fontset gráfico y la llamada falla.
+(use-package nerd-icons :config (when (display-graphic-p) (nerd-icons-set-font)))
 (use-package doom-modeline
   :init (doom-modeline-mode 1)
   :custom
