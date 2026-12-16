@@ -62,6 +62,11 @@
 ;; Modeline: los modos secundarios (yas, SP, envrc…) quedan ocultos; el estado
 ;; de evil va como icono.  Colores de la paleta del escritorio: la barra y lo
 ;; resaltado en el acento #2777ff, el fondo lo pone modus (bg-mode-line-active).
+;; La fuente base es "Noto Sans Mono Medium" y "Symbols Nerd Font Mono" solo
+;; trae variante Regular: si el icono hereda el peso medium, Emacs no encuentra
+;; la fuente y pinta cuadros vacíos.  Registrarla en el fontset para los rangos
+;; de nerd-icons hace que se use sin importar el peso.
+(use-package nerd-icons :config (nerd-icons-set-font))
 (use-package doom-modeline
   :init (doom-modeline-mode 1)
   :custom
