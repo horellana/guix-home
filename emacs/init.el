@@ -352,11 +352,9 @@
   (setq guix-directory "~/.config/guix/current"))
 
 (use-package arei
-  :disabled t
-  :ensure t)
+  :disabled t)
 
 (use-package dumb-jump
-  :ensure t
   :defer t
   ;; dumb-jump-xref-activate tiene autoload: basta con registrar el hook.
   :init (add-hook 'xref-backend-functions #'dumb-jump-xref-activate))
