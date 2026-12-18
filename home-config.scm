@@ -122,7 +122,6 @@
    emacs-org-journal
    emacs-magit
    emacs-flymake-flycheck
-   emacs-eglot
    emacs-eldoc-box
    emacs-smartparens
    emacs-yasnippet
