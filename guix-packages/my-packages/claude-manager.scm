@@ -16,7 +16,9 @@
 ;;;
 ;;; El script bin/claude-manager-hook se instala junto a los .el: el paquete
 ;;; lo busca relativo a su propio directorio.  En runtime usa claude, jq,
-;;; emacsclient, base64 y timeout del exec-path; jq va propagado.
+;;; timeout y un nc con sockets Unix (-U) del exec-path; jq y netcat-openbsd
+;;; van propagados.  Desde cede316 los eventos van por un canal privado y ya
+;;; no usa emacsclient, base64 ni el servidor de Emacs.
 
 (define-module (my-packages claude-manager)
   #:use-module (guix packages)
@@ -24,12 +26,13 @@
   #:use-module (guix git-download)
   #:use-module (guix build-system emacs)
   #:use-module ((guix licenses) #:prefix license:)
+  #:use-module (gnu packages admin)
   #:use-module (gnu packages emacs-xyz)
   #:use-module (gnu packages web))
 
 (define-public emacs-claude-manager
-  (let ((commit "3aa59e69651c6c37fc0da02cd7f65c07e43cea0c")
-        (revision "8"))
+  (let ((commit "cede316f198f22a785ef16d7bba5c3054ab3d5a5")
+        (revision "9"))
     (package
       (name "emacs-claude-manager")
       (version (git-version "0.1.0" revision commit))
@@ -41,7 +44,7 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "1ih7dhm1miqg6z3mgld0y5k1qpfj78klkkaskc555v887rlibn6y"))))
+          (base32 "10q8p5qyclz06523mmxmhf3df2wmiq3cz9iha2hwn84sl2mrs7vf"))))
       (build-system emacs-build-system)
       (arguments
        (list
@@ -50,7 +53,7 @@
         #:tests? #f
         #:include #~(cons "^bin/" %default-include)))
       (propagated-inputs
-       (list emacs-eat emacs-transient jq))
+       (list emacs-eat emacs-transient jq netcat-openbsd))
       (home-page "https://github.com/horellana/emacs-claude-manager")
       (synopsis "Panel de sesiones de Claude Code lanzadas desde Emacs")
       (description
