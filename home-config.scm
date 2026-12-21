@@ -47,6 +47,7 @@
  (gnu packages rsync)
  (gnu packages video)
  (guix gexp)
+ (guix transformations)
  (guix inferior)
  
  (gnu packages window-management)
@@ -100,7 +101,22 @@
  (gnu services mcron)
  (gnu home services mcron))
 
+;; Compilación nativa en el build: emacs-build-system compila a .eln si el
+;; Emacs con el que construye lo soporta, pero por defecto usa emacs-minimal,
+;; que no.  Con emacs-pgtk cada paquete trae sus .eln en
+;; lib/emacs/native-site-lisp (EMACSNATIVELOADPATH), así que se generan en el
+;; reconfigure, se versionan con el paquete y `guix gc' limpia los viejos.
+;; Coste: no hay substitutos de estas variantes, se compilan en local y se
+;; recompilan cuando cambia el paquete o emacs-pgtk.  Lo que no venga del store
+;; lo compila al vuelo native-comp-jit-compilation (early-init.el).
+(define emacs-native-comp
+  (options->transformation '((with-input . "emacs-minimal=emacs-pgtk")
+                             ;; Con emacs-pgtk el test preserve-stacktrace
+                             ;; de el-mock (dependencia de dumb-jump) falla.
+                             (without-tests . "emacs-el-mock"))))
+
 (define my-emacs-packages
+  (map emacs-native-comp
   (list
    emacs-pgtk
    emacs-use-package
@@ -157,7 +173,7 @@
    tree-sitter-rust
    ;; master, no el 0.3.8 de Guix: las queries de kotlin-ts-mode no casan
    ;; con el tag y Emacs desactiva el resaltado de cadenas y constantes.
-   tree-sitter-kotlin-next))
+   tree-sitter-kotlin-next)))
 
 (define my-font-packages
   (list font-awesome
