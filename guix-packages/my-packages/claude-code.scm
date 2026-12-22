@@ -30,7 +30,8 @@
   #:use-module (gnu packages bash)     ;bash-minimal (wrapper)
   #:use-module (gnu packages gnome)    ;libsecret (dlopen: keyring)
   #:use-module (gnu packages linux)    ;alsa-lib (dlopen: libasound)
-  #:use-module (gnu packages python))  ;python3 (hooks de plugins, p.ej. governor)
+  #:use-module (gnu packages python)   ;python3 (hooks de plugins, p.ej. governor)
+  #:use-module (gnu packages version-control)) ;github-cli (gh)
 
 ;; Ruta del intérprete ELF que se graba en el binario.  Tiene que caber en el
 ;; PT_INTERP original (27 bytes) y existir: home-config.scm crea el enlace
@@ -111,6 +112,7 @@
                     (bin     (string-append out "/bin/claude"))
                     (bash    (assoc-ref inputs "bash-minimal"))
                     (python  (assoc-ref inputs "python"))
+                    (gh      (assoc-ref inputs "github-cli"))
                     (glibc   (assoc-ref inputs "glibc"))
                     (libpath (string-append
                               glibc                            "/lib:"
@@ -121,9 +123,9 @@
                  (lambda (port)
                    (format port "#!~a/bin/bash
 export LD_LIBRARY_PATH=\"~a${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"
-export PATH=\"~a/bin${PATH:+:$PATH}\"
+export PATH=\"~a/bin:~a/bin${PATH:+:$PATH}\"
 exec ~a \"$@\"~%"
-                           bash libpath python real)))
+                           bash libpath python gh real)))
                (chmod bin #o555)
                #t))))))
     (inputs
@@ -131,7 +133,8 @@ exec ~a \"$@\"~%"
        ("glibc"        ,glibc)
        ("libsecret"    ,libsecret)
        ("alsa-lib"     ,alsa-lib)
-       ("python"       ,python)))
+       ("python"       ,python)
+       ("github-cli"   ,github-cli)))
     (supported-systems '("x86_64-linux"))
     (home-page "https://github.com/anthropics/claude-code")
     (synopsis "Anthropic's agentic coding tool (binario nativo)")
