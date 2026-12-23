@@ -15,7 +15,7 @@ This repository contains my personal declarative system configuration managed by
 ## Prerequisites
 
 1.  **GNU Guix**: Ensure Guix is installed on your system.
-2.  **Custom Packages**: Self-contained. `home-config.scm` adds this repository's own `guix-packages/` directory to the Guile load path, which provides `(my-packages claude-code)`, `(my-packages governor)`, `(my-packages kotlin-lsp)`, `(my-packages kotlin-ts-mode)`, `(my-packages opencode)` and `(my-scripts set-wallpaper)`.
+2.  **Custom Packages**: Self-contained. `home-config.scm` adds this repository's own `guix-packages/` directory to the Guile load path, which provides `(my-packages claude-code)`, `(my-packages kotlin-lsp)`, `(my-packages kotlin-ts-mode)`, `(my-packages opencode)` and `(my-scripts set-wallpaper)`.
 
 ## Directory Structure
 

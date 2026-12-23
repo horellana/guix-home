@@ -82,7 +82,6 @@
  (nongnu packages gradle)
 
  (my-packages claude-code)
- (my-packages governor)
  (my-packages claude-tmux-integrations)
  (my-packages openspec)
  (my-packages kotlin-lsp)
@@ -636,25 +635,20 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		    home-files-service-type
 		    (list `(".emacs.d/guix-config.el" ,guix-emacs-config)))
 
-    ;; Registra el plugin Governor en ~/.claude/settings.json apuntando al
-    ;; marketplace del store.  Idempotente: se re-ejecuta en cada reconfigure
-    ;; para actualizar la ruta del store cuando cambia la versión de governor.
-    (simple-service 'governor-claude-plugin
+    ;; Registra la statusline de Claude Code (límites de 5 h y 7 días con
+    ;; cuenta atrás del reset) en ~/.claude/settings.json.
+    (simple-service 'claude-statusline
 		    home-activation-service-type
 		    #~(system*
 		       #$(file-append python "/bin/python3")
-		       #$(local-file "scripts/governor-setup.py")
-		       #$(file-append governor "/share/governor")
-		       ;; statusLine.command: Governor + cuenta atrás de los resets
-		       ;; de 5 h y 7 días.
+		       #$(local-file "scripts/claude-statusline-setup.py")
 		       (string-append
 			"\"" #$(file-append python "/bin/python3") "\" \""
-			#$(local-file "scripts/claude-statusline.py") "\" \""
-			#$(file-append governor "/share/governor/bin/governor-statusline")
-			"\"")))
+			#$(local-file "scripts/claude-statusline.py") "\"")))
 
     ;; Registra el marketplace claude-tmux-integrations (plugin
-    ;; tmux-window-title) apuntando al store.  Mismo patrón que Governor.
+    ;; tmux-window-title) apuntando al store.  Idempotente: se
+    ;; re-ejecuta en cada reconfigure para actualizar la ruta del store.
     (simple-service 'claude-tmux-plugin
 		    home-activation-service-type
 		    #~(system*

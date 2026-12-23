@@ -33,7 +33,7 @@ Consequences when editing:
 
 ## External dependencies (config will not evaluate without them)
 
-- None outside this repo: `home-config.scm` adds its own `guix-packages/` directory to the load path (derived from `(current-filename)`, so it works from any cwd). That directory holds `my-packages/` (`claude-code`, `governor`, `kotlin-lsp`, `kotlin-ts-mode`, `opencode`) and `my-scripts/` (`set-wallpaper`, exporting `random-wallpaper` / `random-wallpaper-script`). The old `~/guix-packages` copy is no longer read.
+- None outside this repo: `home-config.scm` adds its own `guix-packages/` directory to the load path (derived from `(current-filename)`, so it works from any cwd). That directory holds `my-packages/` (`claude-code`, `kotlin-lsp`, `kotlin-ts-mode`, `opencode`) and `my-scripts/` (`set-wallpaper`, exporting `random-wallpaper` / `random-wallpaper-script`). The old `~/guix-packages` copy is no longer read.
 - **nonguix channel** is declared via `home-channels-service-type` and is required for `google-chrome-stable`, `(nongnu packages mozilla)` and the `claude-code` package (it uses `(nonguix licenses)`). Channel changes only take effect after a `guix pull`, not just a home reconfigure.
 
 Package definitions live in `guix-packages/my-packages/` and Guix reads them from there directly. Each file's header comment documents how to bump the version/hash; for `claude-code` use `scripts/update-claude-code.sh` instead of editing by hand.
@@ -53,7 +53,7 @@ Defined inline in `home-config.scm`:
 - **pipewire / wireplumber / pipewire-pulse**: three Shepherd services started manually (this config does not use a desktop service that bundles them).
 - **mcron jobs**: rotate the wallpaper every 15 min (`random-wallpaper-job`) and download fresh 4K wallpapers from the Wallhaven API every hour (`wallpaper-downloader-job`, all CLI flags passed from `home-config.scm`).
 - **gpg-agent** with SSH support and `pinentry-gnome3`; **openssh** host config; **bash** service holds all aliases (`warp-on/off/status`, `steam`, the `*-update` aliases) plus `bashrc` snippets for direnv, gpg-agent and Claude Code.
-- **governor-claude-plugin**: a `home-activation-service-type` service that runs `scripts/governor-setup.py` on every reconfigure to register the Governor plugin in `~/.claude/settings.json`, pointing `extraKnownMarketplaces` at the store path of the `governor` package. It merges the JSON idempotently, so a user-edited `settings.json` survives. This is the pattern to copy when something needs *mutable* state in `$HOME` that a read-only store symlink cannot provide.
+- **claude-statusline** and **claude-tmux-plugin**: `home-activation-service-type` services that run `scripts/claude-statusline-setup.py` and `scripts/claude-marketplace-setup.py` on every reconfigure to write store paths (the status line command, the `claude-tmux-integrations` marketplace) into `~/.claude/settings.json`. They merge the JSON idempotently, so a user-edited `settings.json` survives. This is the pattern to copy when something needs *mutable* state in `$HOME` that a read-only store symlink cannot provide.
 
 When editing a Shepherd service, remember the gexp/staging split: `#$(file-append pkg "/bin/x")` resolves a store path at build time, `#~(...)` is runtime code. Mixing them up is the most common failure mode in this file.
 
@@ -78,4 +78,4 @@ Pitfalls already paid for:
 
 - This file is read on a system where `git` lives in the user profile; it may not be on `PATH` in every non-login shell — invoke via full path or a login shell if a bare `git` fails.
 - `.gitignore` excludes `*.db` (zathura's SQLite progress DB), Emacs lock/autosave junk (`*#*#`) and Rust build output (`target/`, `src/rust_out`).
-- `scripts/` holds helper code that is *not* a dotfile: `governor-setup.py` (run by the activation service above) and `wallpaper-downloader/`, a Python package with its own `manifest.scm` + `.envrc` (direnv drops you into `guix shell`; `python3 -m pytest` for tests).
+- `scripts/` holds helper code that is *not* a dotfile: `claude-statusline.py`, `claude-statusline-setup.py` and `claude-marketplace-setup.py` (used by the activation services above) and `wallpaper-downloader/`, a Python package with its own `manifest.scm` + `.envrc` (direnv drops you into `guix shell`; `python3 -m pytest` for tests).

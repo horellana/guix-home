@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
-"""Statusline de Claude Code: la de Governor + cuánto falta para el reset de
-los límites de 5 h y 7 días.
+"""Statusline de Claude Code: uso de los límites de 5 h y 7 días y cuánto falta
+para su reset.
 
-Uso (statusLine.command en ~/.claude/settings.json, lo pone governor-setup.py):
-    claude-statusline.py [<ruta-a-governor-statusline>]
+La registra claude-statusline-setup.py como statusLine.command en
+~/.claude/settings.json.
 
 Lee el JSON que Claude Code pasa por stdin; los resets vienen en
 rate_limits.{five_hour,seven_day}.resets_at (epoch en segundos, o ISO 8601).
-Si Governor falla o no se pasa, se muestran solo los límites.
 """
 
 import json
-import re
-import subprocess
 import sys
 import time
 from datetime import datetime
@@ -52,15 +49,7 @@ def main():
     limits = data.get("rate_limits") if isinstance(data, dict) else None
     limits = limits if isinstance(limits, dict) else {}
 
-    line = ""
-    if len(sys.argv) > 1:
-        try:
-            line = subprocess.run(
-                [sys.argv[1]], input=raw, capture_output=True, text=True, timeout=5
-            ).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            line = ""
-
+    pieces = []
     now = time.time()
     for key, label in WINDOWS:
         window = limits.get(key)
@@ -70,15 +59,10 @@ def main():
         if reset is None:
             continue
         suffix = f"↻{countdown(reset - now)}"
-        # Governor ya pinta "5h 42%": le pego el reset al lado.
-        pattern = rf"(^|\| ){label} [^|]*?%"
-        if re.search(pattern, line):
-            line = re.sub(pattern, lambda m: f"{m.group(0)} {suffix}", line, count=1)
-        else:
-            pct = window.get("used_percentage")
-            piece = f"{label} {pct:g}% {suffix}" if isinstance(pct, (int, float)) else f"{label} {suffix}"
-            line = f"{line} | {piece}" if line else piece
-    print(line)
+        pct = window.get("used_percentage")
+        usage = f" {pct:g}%" if isinstance(pct, (int, float)) else ""
+        pieces.append(f"{label}{usage} {suffix}")
+    print(" | ".join(pieces))
 
 
 if __name__ == "__main__":

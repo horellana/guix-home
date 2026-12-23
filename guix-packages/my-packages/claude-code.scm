@@ -30,7 +30,7 @@
   #:use-module (gnu packages bash)     ;bash-minimal (wrapper)
   #:use-module (gnu packages gnome)    ;libsecret (dlopen: keyring)
   #:use-module (gnu packages linux)    ;alsa-lib (dlopen: libasound)
-  #:use-module (gnu packages python)   ;python3 (hooks de plugins, p.ej. governor)
+  #:use-module (gnu packages python)   ;python3 (hooks de plugins)
   #:use-module (gnu packages version-control) ;github-cli (gh)
   #:use-module (gnu packages virtualization)  ;bubblewrap (sandbox de Bash)
   #:use-module (gnu packages networking)      ;socat (proxy del sandbox)
