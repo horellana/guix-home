@@ -38,6 +38,8 @@ Consequences when editing:
 
 Package definitions live in `guix-packages/my-packages/` and Guix reads them from there directly. Each file's header comment documents how to bump the version/hash; for `claude-code` use `scripts/update-claude-code.sh` instead of editing by hand.
 
+`emacs-pgtk-damage` is `emacs-pgtk` plus a local patch, inheriting version and hash so it follows Guix updates. After every new Emacs version, or if the patch stops applying, follow the header of `guix-packages/my-packages/emacs-pgtk-damage.scm`. It is used in both `my-emacs-packages` and `emacs-native-comp`; the two must always name the same Emacs or the packages' `.eln` files are not loaded.
+
 `wallpaper-downloader` is the other shape: a `package` defined inline in `home-config.scm` whose `source` is `(local-file "scripts/wallpaper-downloader" #:recursive? #t)`. Prefer that one for code that only this config uses; `guix-packages/my-packages/` is for definitions that wrap something external (a npm tarball, a JetBrains archive, an upstream git repo).
 
 ## Package organization

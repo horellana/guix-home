@@ -88,6 +88,7 @@
  (my-packages kotlin-lsp)
  (my-packages kotlin-ts-mode)
  (my-packages claude-manager)
+ (my-packages emacs-pgtk-damage)
  (my-scripts set-wallpaper)
 
  (guix packages)
@@ -103,22 +104,32 @@
 
 ;; Compilación nativa en el build: emacs-build-system compila a .eln si el
 ;; Emacs con el que construye lo soporta, pero por defecto usa emacs-minimal,
-;; que no.  Con emacs-pgtk cada paquete trae sus .eln en
+;; que no.  Con emacs-pgtk-damage cada paquete trae sus .eln en
 ;; lib/emacs/native-site-lisp (EMACSNATIVELOADPATH), así que se generan en el
 ;; reconfigure, se versionan con el paquete y `guix gc' limpia los viejos.
 ;; Coste: no hay substitutos de estas variantes, se compilan en local y se
-;; recompilan cuando cambia el paquete o emacs-pgtk.  Lo que no venga del store
-;; lo compila al vuelo native-comp-jit-compilation (early-init.el).
+;; recompilan cuando cambia el paquete, emacs-pgtk o su parche.  Lo que no venga
+;; del store lo compila al vuelo native-comp-jit-compilation (early-init.el).
+;;
+;; Tiene que ser el mismo Emacs que se instala abajo: el parche cambia
+;; comp-native-version-dir, y los .eln compilados con el emacs-pgtk original no
+;; se cargan.  Por eso no sirve `with-input', que busca el paquete por nombre y
+;; daría el de Guix, sin parche.
 (define emacs-native-comp
-  (options->transformation '((with-input . "emacs-minimal=emacs-pgtk")
-                             ;; Con emacs-pgtk el test preserve-stacktrace
-                             ;; de el-mock (dependencia de dumb-jump) falla.
-                             (without-tests . "emacs-el-mock"))))
+  (compose
+   ;; Con emacs-pgtk el test preserve-stacktrace de el-mock (dependencia de
+   ;; dumb-jump) falla.
+   (options->transformation '((without-tests . "emacs-el-mock")))
+   (package-input-rewriting/spec
+    `(("emacs-minimal" . ,(const emacs-pgtk-damage))))))
 
 (define my-emacs-packages
   (map emacs-native-comp
   (list
-   emacs-pgtk
+   ;; emacs-pgtk con un parche que redibuja solo lo que cambió (menos CPU en
+   ;; Wayland).  Qué revisar tras cada Emacs nuevo, qué hacer si el parche se
+   ;; rompe y cuándo quitarlo: guix-packages/my-packages/emacs-pgtk-damage.scm.
+   emacs-pgtk-damage
    emacs-use-package
    emacs-dumb-jump
    emacs-doom-themes
