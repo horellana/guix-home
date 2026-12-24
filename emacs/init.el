@@ -387,7 +387,11 @@
 
 ;; Panel de sesiones de Claude Code (paquete emacs-claude-manager de Guix).
 (use-package claude-manager
-  :commands (claude-manager))
+  :commands (claude-manager)
+  ;; Indicador en la mode line (segmento misc-info de doom-modeline): `!N'
+  ;; sesiones esperando respuesta, `✓N' terminadas sin mirar; clic abre el
+  ;; panel.  No muestra nada cuando ambas son cero.
+  :init (claude-manager-mode-line-mode 1))
 
 (eval-after-load "org"
   '(progn
