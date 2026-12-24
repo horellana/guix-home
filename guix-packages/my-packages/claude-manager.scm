@@ -31,8 +31,8 @@
   #:use-module (gnu packages web))
 
 (define-public emacs-claude-manager
-  (let ((commit "096c9e89aad60f47b5e396d826dcfcbbe47d7676")
-        (revision "11"))
+  (let ((commit "a90d4c51f9a551afc34479501d0ac51082b11ce6")
+        (revision "12"))
     (package
       (name "emacs-claude-manager")
       (version (git-version "0.1.0" revision commit))
@@ -44,14 +44,23 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "0my1cjdw3qqrx3zpxc3762vxgs6j8knllgdnb0vjphii4v7n13bv"))))
+          (base32 "18s6m37lrdvx12am4r6bhrci5f484n8yf6gplqipkmdsklzpfbgz"))))
       (build-system emacs-build-system)
       (arguments
        (list
         ;; Los tests necesitan ssh, nc y procesos reales: se corren upstream
         ;; con su manifest.scm, no en el build.
         #:tests? #f
-        #:include #~(cons "^bin/" %default-include)))
+        #:include #~(cons "^bin/" %default-include)
+        #:phases
+        #~(modify-phases %standard-phases
+            ;; Lo mismo que excluye su .elpaignore.  patch-el-files recorre
+            ;; todos los .el del árbol, y los tests traen rutas falsas como
+            ;; "/bin/claude" que no existen en los inputs y rompen el build.
+            (add-after 'unpack 'delete-non-package-files
+              (lambda _
+                (for-each delete-file-recursively
+                          '("test" "bench" "docs" "openspec")))))))
       (propagated-inputs
        (list emacs-eat emacs-transient jq netcat-openbsd))
       (home-page "https://github.com/horellana/emacs-claude-manager")
@@ -60,6 +69,4 @@
        "@code{claude-manager} lista las sesiones de Claude Code lanzadas desde
 Emacs, ordenadas por cuánto necesitan atención (permiso, terminó, trabajando),
 y permite crearlas, retomarlas y terminarlas, también en hosts remotos por SSH.")
-      ;; Upstream no trae fichero LICENSE ni cabeceras de licencia.
-      (license (license:non-copyleft
-                "https://github.com/horellana/emacs-claude-manager")))))
+      (license license:gpl3+))))
