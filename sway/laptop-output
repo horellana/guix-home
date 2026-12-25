@@ -1,0 +1,16 @@
+#!/bin/sh
+# Apaga el panel del portátil solo si la tapa está cerrada Y hay una pantalla
+# externa conectada; en cualquier otro caso lo enciende.
+# Lo llaman sway (evento de la tapa, arranque y reload) y kanshi (cuando el
+# monitor externo reaparece, p. ej. al despertar de la suspensión).
+panel=eDP-1
+action=enable
+
+if grep -q closed /proc/acpi/button/lid/*/state 2>/dev/null &&
+   swaymsg -r -t get_outputs |
+       jq -e --arg p "$panel" 'any(.[]; .name != $p and (.non_desktop | not))' >/dev/null
+then
+    action=disable
+fi
+
+exec swaymsg "output $panel $action"

@@ -2,6 +2,15 @@ profile {
     output eDP-1 enable
 }
 
+# Portátil + cualquier monitor externo. eDP-1 va sin enable/disable a propósito:
+# lo decide laptop-output según la tapa. Sin este perfil, al despertar el monitor
+# desaparece un instante, se aplica el perfil de arriba y eDP-1 queda encendido.
+profile {
+    output eDP-1
+    output * enable
+    exec sh ~/.config/sway/laptop-output
+}
+
 profile {
     output eDP-1  disable
     output DVI-I-2 enable mode 1920x1080@60Hz position 0,0
