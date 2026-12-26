@@ -33,7 +33,7 @@
 (define-public emacs-claude-manager
   (package
     (name "emacs-claude-manager")
-    (version "0.1.3")
+    (version "0.1.4")
     (source
      (origin
        (method git-fetch)
@@ -42,7 +42,7 @@
              (commit (string-append "v" version))))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "1i0i9kwcxkxza82kz6zq4l4jhv4kpvynszjsqfxsgibq5kd3lfjj"))))
+        (base32 "0dfjb2ixmcp40ifkz5hb0p2730bis7dafpqas9vzi0dyyl271rbw"))))
     (build-system emacs-build-system)
     (arguments
      (list

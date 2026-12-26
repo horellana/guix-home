@@ -600,9 +600,9 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		    ;; con Wallhaven caído, los reintentos no deben solaparse con la hora siguiente
 		    #$(file-append coreutils "/bin/timeout") " 45m "
 		    #$(file-append wallpaper-downloader "/bin/wallpaper-downloader")
-		    " --category GENERAL"
+		    " --category GENERAL+ANIME" ; con GENERAL solo, el tag anime casi no da resultados
 		    ;; una peticion por combinacion consulta x color (negro y gris oscuro de la paleta de Wallhaven)
-		    " --query id:37 --query id:32" ; etiquetas exactas nature (37) y space (32) de Wallhaven; q=texto es difusa y colaba capturas de juegos
+		    " --query id:37 --query id:32 --query id:1" ; etiquetas exactas nature (37), space (32) y anime (1) de Wallhaven; q=texto es difusa y colaba capturas de juegos
 		    " --color 000000 --color 424153"
 		    ;; otros oscuros: azul, verde, marrón y rojo
 		    " --color 333399 --color 336600 --color 663300 --color 660000"
