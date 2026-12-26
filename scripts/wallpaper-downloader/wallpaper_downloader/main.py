@@ -3,9 +3,11 @@ import hashlib
 import itertools
 import logging
 import os
+import random
 import re
 import sqlite3
 import sys
+import time
 from urllib.parse import urlencode
 
 import requests
@@ -26,9 +28,43 @@ CONTENT_FILTER = {
 ID_PATTERN = re.compile(r"[A-Za-z0-9]+")
 FILE_TYPES = {"image/jpeg", "image/png"}
 
+# la API admite 45 busquedas por minuto
+SEARCH_PAUSE = 1.5
+MAX_ATTEMPTS = 4
+MAX_RETRY_AFTER = 60
+TRANSIENT_ERRORS = (requests.ConnectionError, requests.Timeout,
+                    requests.exceptions.ChunkedEncodingError)
+
 
 def report_error(action, **fields):
     print({"action": action, **fields}, file=sys.stderr)
+
+
+def pause(seconds):
+    time.sleep(seconds)
+
+
+def retry_wait(attempt, response):
+    """Espera exponencial con jitter, o el Retry-After numerico si pide mas (hasta un minuto)."""
+    wait = 2 ** (attempt - 1) * random.uniform(1, 2)
+    header = "" if response is None else response.headers.get("Retry-After", "")
+    if re.fullmatch(r"[0-9]+", header):
+        wait = max(wait, min(float(header), MAX_RETRY_AFTER))
+    return wait
+
+
+def fetch(url, timeout):
+    """GET que reintenta los fallos pasajeros; el ultimo intento devuelve o lanza lo que haya."""
+    for attempt in range(1, MAX_ATTEMPTS):
+        try:
+            response = requests.get(url, timeout=timeout)
+        except TRANSIENT_ERRORS:
+            response = None
+        else:
+            if response.status_code != 429 and response.status_code < 500:
+                return response
+        pause(retry_wait(attempt, response))
+    return requests.get(url, timeout=timeout)
 
 
 def get_extension(mimetype):
@@ -75,6 +111,17 @@ def parse_row(row):
     return {"id": image_id, "url": url, "file_name": image_id + get_extension(file_type)}
 
 
+def search_page(url):
+    """Devuelve las filas de una pagina y el numero de la ultima, o None si no se sabe."""
+    response = fetch(url, timeout=30)
+    response.raise_for_status()
+    payload = response.json()
+    rows = list(payload["data"])
+    meta = payload.get("meta")
+    last_page = meta.get("last_page") if isinstance(meta, dict) else None
+    return rows, last_page if isinstance(last_page, int) else None
+
+
 def search_wallpapers(logger, category, queries, colors,
                       sorting="date_added", top_range=None, pages=1, failures=None):
     # la API solo acepta un color y una consulta por peticion: una peticion por combinacion y pagina
@@ -85,23 +132,27 @@ def search_wallpapers(logger, category, queries, colors,
         report_error("SEARCH_FAILED", url=url, error=str(error))
         failures.append(url)
 
-    for query, color, page in itertools.product(queries or [None], colors or [None],
-                                                range(1, pages + 1)):
-        url = build_search_url(category, query, color, sorting, top_range, page)
-        try:
-            response = requests.get(url, timeout=30)
-            response.raise_for_status()
-            rows = list(response.json()["data"])
-        except (requests.RequestException, ValueError, KeyError, TypeError) as error:
-            fail(url, error)
-            continue
-        for row in rows:
+    searched = False
+    for query, color in itertools.product(queries or [None], colors or [None]):
+        for page in range(1, pages + 1):
+            if searched:
+                pause(SEARCH_PAUSE)
+            searched = True
+            url = build_search_url(category, query, color, sorting, top_range, page)
             try:
-                wallpaper = parse_row(row)
-            except (ValueError, KeyError, TypeError) as error:
+                rows, last_page = search_page(url)
+            except (requests.RequestException, ValueError, KeyError, TypeError) as error:
                 fail(url, error)
-            else:
-                found[wallpaper["id"]] = wallpaper
+                continue
+            for row in rows:
+                try:
+                    wallpaper = parse_row(row)
+                except (ValueError, KeyError, TypeError) as error:
+                    fail(url, error)
+                else:
+                    found[wallpaper["id"]] = wallpaper
+            if last_page is not None and page >= last_page:
+                break
 
     return list(found.values())
 
@@ -128,15 +179,17 @@ def write_atomically(output_path, content):
 
 
 def download_wallpaper(url, output_path, logger):
+    """Devuelve True si ha bajado el fichero, False si ya estaba."""
     # con toplist los resultados casi no cambian entre ejecuciones: no volver a bajar lo que ya esta
     if os.path.exists(output_path):
-        return
+        return False
 
-    response = requests.get(url, timeout=60)
+    response = fetch(url, timeout=60)
     response.raise_for_status()
     write_atomically(output_path, response.content)
 
     print({ "action": "DOWNLOAD_WALLPAPER", "url": url, "output_path": output_path})
+    return True
 
 
 def download_all(args, store, logger):
@@ -145,13 +198,16 @@ def download_all(args, store, logger):
     wallpapers = search_wallpapers(logger, args.category, args.query, args.color,
                                    args.sorting, args.top_range, args.pages, failures)
     seen = store.seen_ids() if store else set()
+    downloaded = 0
 
     for wallpaper in wallpapers:
+        if args.limit is not None and downloaded >= args.limit:
+            break
         if wallpaper["id"] in seen:
             continue
         output_path = os.path.join(args.output_path, wallpaper["file_name"])
         try:
-            download_wallpaper(wallpaper["url"], output_path, logger)
+            downloaded += download_wallpaper(wallpaper["url"], output_path, logger)
             if store:
                 store.add_seen([wallpaper["id"]])
         except (requests.RequestException, OSError, sqlite3.Error) as error:
@@ -187,6 +243,7 @@ def main(argv=None):
                                  "favorites", "toplist", "hot"])
     parser.add_argument("--top-range", choices=["1d", "3d", "1w", "1M", "3M", "6M", "1y"])
     parser.add_argument("--pages", type=int, default=1)
+    parser.add_argument("--limit", type=int)
     parser.add_argument("--db")
     parser.add_argument("--known-dir", action="append", default=[])
     args = parser.parse_args(argv)
@@ -201,6 +258,10 @@ def main(argv=None):
 
     if args.pages < 1:
         print({ "action": "INVALID_COMMAND_LINE_ARG", "arg": "--pages"}, file=sys.stderr)
+        return 1
+
+    if args.limit is not None and args.limit < 1:
+        print({ "action": "INVALID_COMMAND_LINE_ARG", "arg": "--limit"}, file=sys.stderr)
         return 1
 
     try:

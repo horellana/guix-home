@@ -9,8 +9,19 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+import requests
 
 from wallpaper_downloader.main import get_extension
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """Sustituye la espera: ninguna prueba duerme y cada espera pedida queda apuntada."""
+    from wallpaper_downloader import main
+
+    recorded = []
+    monkeypatch.setattr(main, "pause", recorded.append, raising=False)
+    return recorded
 
 
 def test_extension_comes_from_the_mimetype():
@@ -136,6 +147,8 @@ class FakeWallhaven:
         self.by_query = {}         # q -> (estado, cuerpo)
         self.images = {}           # ruta -> (estado, cuerpo, longitud declarada)
         self.requests = []         # rutas pedidas, sin la query
+        self.searches = []         # (q, pagina) de cada busqueda
+        self.meta = {}             # q -> valor de "meta"; sin entrada, la respuesta no lo lleva
 
         fake = self
 
@@ -146,8 +159,13 @@ class FakeWallhaven:
                 url = urlparse(self.path)
                 fake.requests.append(url.path)
                 if url.path == "/api/v1/search":
-                    query = parse_qs(url.query).get("q", [None])[0]
-                    default = (200, json.dumps({"data": fake.results}).encode())
+                    params = parse_qs(url.query)
+                    query = params.get("q", [None])[0]
+                    fake.searches.append((query, int(params.get("page", ["1"])[0])))
+                    payload = {"data": fake.results}
+                    if query in fake.meta:
+                        payload["meta"] = fake.meta[query]
+                    default = (200, json.dumps(payload).encode())
                     status, body = fake.by_query.get(query, default)
                     length = len(body)
                 else:
@@ -349,3 +367,265 @@ def test_hostile_search_result_writes_nothing_outside_the_output_directory(
 
     assert code == 1
     assert files_under(tmp_path) == [output / "good22.png"]
+
+
+# --- reintentos, ritmo de busqueda, fin de la paginacion y --limit ---
+
+SEARCH_PAUSE = 1.5
+
+
+def backoffs(waits):
+    """Las esperas de reintento: todas menos la pausa fija entre busquedas."""
+    return [seconds for seconds in waits if seconds != SEARCH_PAUSE]
+
+
+def stderr_lines(capsys):
+    return [ast.literal_eval(line) for line in capsys.readouterr().err.splitlines()]
+
+
+def http_response(status, headers=None):
+    response = requests.Response()
+    response.status_code = status
+    response.headers.update(headers or {})
+    response._content = b""
+    response._content_consumed = True  # sin conexion detras: close() no debe tocar nada
+    return response
+
+
+def script_get(monkeypatch, target, outcomes):
+    """Las primeras peticiones de ese tipo reciben lo guionizado; las demas van al servidor.
+
+    Devuelve las URL pedidas de ese tipo.
+    """
+    from wallpaper_downloader import main
+
+    marker = {"search": "/api/v1/search", "image": "/img/"}[target]
+    real_get = main.requests.get
+    pending = list(outcomes)
+    calls = []
+
+    def get(url, timeout):
+        if marker in url:
+            calls.append(url)
+            if pending:
+                outcome = pending.pop(0)
+                if isinstance(outcome, Exception):
+                    raise outcome
+                outcome.url = url
+                return outcome
+        return real_get(url, timeout=timeout)
+
+    monkeypatch.setattr(main.requests, "get", get)
+    return calls
+
+
+@pytest.mark.parametrize("failure", ["connection_error", "timeout", 429, 500, 503])
+@pytest.mark.parametrize("target", ["search", "image"])
+def test_transient_failure_is_retried_until_the_image_is_saved(
+        wallhaven, db_path, dirs, monkeypatch, capsys, caplog, target, failure):
+    wallhaven.add("abc123")
+    if failure == "connection_error":
+        outcome = requests.ConnectionError("conexion rechazada")
+    elif failure == "timeout":
+        outcome = requests.Timeout("sin respuesta")
+    else:
+        outcome = http_response(failure)
+    calls = script_get(monkeypatch, target, [outcome])
+
+    code = run_downloader(dirs["inbox"], "--db", db_path)
+
+    assert code == 0
+    assert (dirs["inbox"] / "abc123.png").read_bytes() == b"pixels of abc123"
+    assert len(calls) == 2
+    assert reported_errors(capsys, caplog) == ""
+
+
+def test_search_that_keeps_failing_is_given_up_after_four_attempts(
+        wallhaven, db_path, dirs, capsys, waits):
+    wallhaven.add("abc123")
+    wallhaven.by_query["broken"] = (503, b"unavailable")
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "-q", "broken", "-q", "fine")
+
+    assert code == 1
+    assert [query for query, _ in wallhaven.searches].count("broken") == 4
+    assert len(backoffs(waits)) == 3
+    assert (dirs["inbox"] / "abc123.png").read_bytes() == b"pixels of abc123"
+    [report] = stderr_lines(capsys)
+    assert set(report) == {"action", "url", "error"}
+    assert report["action"] == "SEARCH_FAILED"
+    assert "q=broken" in report["url"]
+
+
+def test_image_that_keeps_failing_is_given_up_after_four_attempts(
+        wallhaven, db_path, dirs, capsys, waits):
+    bad = wallhaven.add("bad111")
+    wallhaven.add("good22")
+    wallhaven.images[wallhaven.path_of(bad)] = (503, b"unavailable", 11)
+
+    code = run_downloader(dirs["inbox"], "--db", db_path)
+
+    assert code == 1
+    assert wallhaven.image_requests().count(wallhaven.path_of(bad)) == 4
+    assert len(waits) == 3
+    assert [p.name for p in dirs["inbox"].iterdir()] == ["good22.png"]
+    [report] = stderr_lines(capsys)
+    assert set(report) == {"action", "url", "error"}
+    assert report["action"] == "DOWNLOAD_FAILED"
+    assert report["url"] == bad["path"]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+@pytest.mark.parametrize("target", ["search", "image"])
+def test_client_error_is_not_retried(
+        wallhaven, db_path, dirs, capsys, caplog, waits, target, status):
+    row = wallhaven.add("abc123")
+    if target == "search":
+        wallhaven.by_query["only"] = (status, b"no")
+    else:
+        wallhaven.images[wallhaven.path_of(row)] = (status, b"no", 2)
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "-q", "only")
+
+    assert code == 1
+    if target == "search":
+        assert wallhaven.requests == ["/api/v1/search"]
+    else:
+        assert wallhaven.image_requests() == [wallhaven.path_of(row)]
+    assert waits == []
+    assert reported_errors(capsys, caplog).strip()
+
+
+def test_waits_between_retries_grow_exponentially_and_are_not_synchronized(
+        wallhaven, db_path, dirs, waits):
+    for number in range(5):
+        row = wallhaven.add(f"bad{number}")
+        wallhaven.images[wallhaven.path_of(row)] = (503, b"unavailable", 11)
+
+    code = run_downloader(dirs["inbox"], "--db", db_path)
+
+    assert code == 1
+    assert len(waits) == 15
+    per_image = [waits[start:start + 3] for start in range(0, 15, 3)]
+    for first, second, third in per_image:
+        assert 1 <= first <= 2
+        assert 2 <= second <= 4
+        assert 4 <= third <= 8
+    assert len({first for first, _, _ in per_image}) > 1
+
+
+@pytest.mark.parametrize("retry_after, shortest, longest", [
+    ("7", 7, 7),
+    ("3600", 60, 60),
+    ("nan", 1, 2),
+    ("-5", 1, 2),
+    ("Wed, 21 Oct 2026 07:28:00 GMT", 1, 2),
+])
+@pytest.mark.parametrize("target", ["search", "image"])
+def test_retry_after_sets_the_wait_only_when_numeric_and_at_most_a_minute(
+        wallhaven, db_path, dirs, monkeypatch, waits, target, retry_after, shortest, longest):
+    wallhaven.add("abc123")
+    script_get(monkeypatch, target, [http_response(429, {"Retry-After": retry_after})])
+
+    code = run_downloader(dirs["inbox"], "--db", db_path)
+
+    assert code == 0
+    assert (dirs["inbox"] / "abc123.png").exists()
+    [wait] = waits
+    assert shortest <= wait <= longest
+
+
+def test_searches_are_spaced_out_and_image_downloads_are_not(
+        wallhaven, db_path, dirs, waits):
+    wallhaven.add("abc123")
+    wallhaven.add("def456")
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "-q", "a", "-q", "b", "--pages", 2)
+
+    assert code == 0
+    assert len(wallhaven.searches) == 4
+    assert len(wallhaven.image_requests()) == 2
+    assert waits == [SEARCH_PAUSE] * 3
+
+
+def test_each_query_stops_paging_after_its_own_last_page(wallhaven, db_path, dirs):
+    wallhaven.add("abc123")
+    wallhaven.meta["short"] = {"last_page": 2}
+    wallhaven.meta["long"] = {"last_page": 3}
+
+    code = run_downloader(dirs["inbox"], "--db", db_path,
+                          "-q", "short", "-q", "long", "--pages", 5)
+
+    assert code == 0
+    assert sorted(wallhaven.searches) == [
+        ("long", 1), ("long", 2), ("long", 3), ("short", 1), ("short", 2)]
+
+
+@pytest.mark.parametrize("meta", [None, {}, "x"])
+def test_unusable_paging_metadata_does_not_cut_the_search_short(
+        wallhaven, db_path, dirs, meta):
+    wallhaven.add("abc123")
+    wallhaven.meta["q1"] = meta
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "-q", "q1", "--pages", 3)
+
+    assert code == 0
+    assert sorted(wallhaven.searches) == [("q1", 1), ("q1", 2), ("q1", 3)]
+    assert (dirs["inbox"] / "abc123.png").exists()
+
+
+def test_limit_skips_seen_images_and_leaves_the_rest_for_the_next_run(
+        wallhaven, db_path, dirs, put):
+    put("approved", "old1.png")
+    put("approved", "old2.png")
+    wallhaven.add("old1")
+    wallhaven.add("old2")
+    new = [wallhaven.path_of(wallhaven.add(f"new{number}")) for number in (1, 2, 3)]
+    arguments = ["--db", db_path, "--known-dir", dirs["approved"], "--limit", 2]
+
+    assert run_downloader(dirs["inbox"], *arguments) == 0
+    assert wallhaven.image_requests() == new[:2]
+    assert sorted(p.name for p in dirs["inbox"].iterdir()) == ["new1.png", "new2.png"]
+
+    wallhaven.requests.clear()
+
+    assert run_downloader(dirs["inbox"], *arguments) == 0
+    assert wallhaven.image_requests() == new[2:]
+    assert (dirs["inbox"] / "new3.png").read_bytes() == b"pixels of new3"
+
+
+def test_failed_downloads_do_not_count_towards_the_limit(wallhaven, db_path, dirs):
+    bad = wallhaven.add("bad111")
+    wallhaven.images[wallhaven.path_of(bad)] = (404, b"not found", 9)
+    for image_id in ("good1", "good2", "good3"):
+        wallhaven.add(image_id)
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "--limit", 2)
+
+    assert code == 1
+    assert sorted(p.name for p in dirs["inbox"].iterdir()) == ["good1.png", "good2.png"]
+
+
+def test_files_already_on_disk_do_not_count_towards_the_limit(wallhaven, dirs, put):
+    put("inbox", "have1.png")
+    wallhaven.add("have1")
+    new = wallhaven.add("new1")
+    wallhaven.add("new2")
+
+    code = run_downloader(dirs["inbox"], "--limit", 1)
+
+    assert code == 0
+    assert wallhaven.image_requests() == [wallhaven.path_of(new)]
+    assert sorted(p.name for p in dirs["inbox"].iterdir()) == ["have1.png", "new1.png"]
+
+
+@pytest.mark.parametrize("limit", ["0", "-1"])
+def test_limit_that_is_not_positive_is_refused_before_any_request(
+        wallhaven, db_path, dirs, capsys, limit):
+    wallhaven.add("abc123")
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "--limit", limit)
+
+    assert code == 1
+    assert stderr_lines(capsys) == [{"action": "INVALID_COMMAND_LINE_ARG", "arg": "--limit"}]
+    assert wallhaven.requests == []

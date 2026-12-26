@@ -1,5 +1,6 @@
 """Almacen de vistos y votos: SQLite y sistema de ficheros reales en tmp_path."""
 
+import fcntl
 import sqlite3
 import threading
 
@@ -318,3 +319,217 @@ def test_downloader_and_reviewer_can_write_the_database_at_once(
     assert {f"s{i}" for i in range(50)} <= open_store().seen_ids()
     assert query_db("SELECT image_id, liked FROM votes") == [("x", 1)]
     assert (dirs["approved"] / "x.jpg").is_file()
+
+
+# --- cerrojo entre procesos, approve(), votes() y candidates()
+
+
+class Background:
+    """Ejecuta func en un hilo demonio: un interbloqueo hace fallar la prueba en vez de colgarla."""
+
+    def __init__(self, func, name="background"):
+        self.result, self.error = None, None
+        self.thread = threading.Thread(target=self._run, args=(func,), name=name, daemon=True)
+        self.thread.start()
+
+    def _run(self, func):
+        try:
+            self.result = func()
+        except BaseException as error:  # se relanza en el hilo principal
+            self.error = error
+
+    def finish(self):
+        self.thread.join(timeout=5)
+        assert not self.thread.is_alive(), "la operacion no termino: posible interbloqueo"
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def bounded(func):
+    return Background(func).finish()
+
+
+def lock_is_held(flock, db_path):
+    """Sondea el cerrojo con un descriptor propio; ni uno compartido entra si es exclusivo."""
+    with open(f"{db_path}.lock", "a") as handle:
+        try:
+            flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        flock(handle, fcntl.LOCK_UN)
+        return False
+
+
+def snapshot(dirs):
+    return {(role, p.name): p.read_bytes()
+            for role, d in dirs.items() if d.is_dir() for p in d.iterdir()}
+
+
+def test_approval_moves_an_inbox_image_without_recording_a_vote(
+        open_store, dirs, put, query_db):
+    put("inbox", "x.jpg", b"pixels")
+    store = open_store()
+
+    assert bounded(lambda: store.approve("x")) is True
+
+    assert snapshot(dirs) == {("approved", "x.jpg"): b"pixels"}
+    assert query_db("SELECT COUNT(*) FROM votes") == [(0,)]
+    assert [(image.id, image.location) for image in store.queue()] == [("x", "approved")]
+    assert "x" not in store.votes()
+
+
+@pytest.mark.parametrize("situation", ["unknown", "already approved", "voted but not moved"])
+def test_approval_that_no_longer_applies_moves_nothing(open_store, dirs, put, query_db, situation):
+    put("inbox", "other.jpg")
+    store = open_store()
+    image_id = "x"
+    if situation == "already approved":
+        put("approved", "x.jpg")
+    elif situation == "voted but not moved":
+        put("inbox", "x.jpg")
+        dirs["rejected"].write_bytes(b"blocker")
+        with pytest.raises(OSError):
+            store.vote("x", False)
+        dirs["rejected"].unlink()
+    before = snapshot(dirs)
+    votes = query_db("SELECT * FROM votes")
+
+    assert bounded(lambda: store.approve(image_id)) is False
+
+    assert snapshot(dirs) == before
+    assert query_db("SELECT * FROM votes") == votes
+
+
+def test_approval_never_overwrites_and_leaves_the_lock_free(
+        store_mod, open_store, db_path, dirs, put):
+    put("inbox", "x.jpg", b"new")
+    put("approved", "x.jpg", b"other")
+    store = open_store()
+
+    with pytest.raises(store_mod.MoveConflictError):
+        bounded(lambda: store.approve("x"))
+
+    assert snapshot(dirs) == {("inbox", "x.jpg"): b"new", ("approved", "x.jpg"): b"other"}
+    assert not lock_is_held(fcntl.flock, db_path)
+    other = open_store()
+    bounded(lambda: other.vote("x", False))
+    assert snapshot(dirs) == {("rejected", "x.jpg"): b"new", ("approved", "x.jpg"): b"other"}
+
+
+def test_vote_cast_while_an_approval_is_moving_waits_and_then_wins(
+        store_mod, open_store, db_path, dirs, put, query_db, monkeypatch):
+    put("inbox", "x.jpg", b"pixels")
+    approver, voter = open_store(), open_store()
+    paused, release, voter_at_lock = threading.Event(), threading.Event(), threading.Event()
+    real_move, real_flock = store_mod.move, fcntl.flock
+
+    def slow_move(source, directory):
+        if threading.current_thread().name == "approve":
+            paused.set()
+            assert release.wait(5)
+        real_move(source, directory)
+
+    def watched_flock(descriptor, operation):
+        if threading.current_thread().name == "vote":
+            voter_at_lock.set()
+        return real_flock(descriptor, operation)
+
+    monkeypatch.setattr(store_mod, "move", slow_move)
+    monkeypatch.setattr(fcntl, "flock", watched_flock)
+
+    approval = Background(lambda: approver.approve("x"), name="approve")
+    try:
+        assert paused.wait(5), "approve no llego a mover"
+        assert lock_is_held(real_flock, db_path)
+        vote = Background(lambda: voter.vote("x", False), name="vote")
+        assert voter_at_lock.wait(5), "vote no pidio el cerrojo"
+    finally:
+        release.set()
+
+    assert approval.finish() is True
+    vote.finish()
+    assert snapshot(dirs) == {("rejected", "x.jpg"): b"pixels"}
+    assert query_db("SELECT image_id, liked, previous_dir FROM votes") == [("x", 0, "approved")]
+
+
+def test_approval_waiting_for_the_lock_sees_the_vote_made_meanwhile(
+        open_store, db_path, dirs, put, query_db, monkeypatch):
+    path = put("inbox", "x.jpg", b"pixels")
+    store = open_store()
+    at_lock = threading.Event()
+    real_flock = fcntl.flock
+
+    def watched_flock(descriptor, operation):
+        if threading.current_thread().name == "approve":
+            at_lock.set()
+        return real_flock(descriptor, operation)
+
+    monkeypatch.setattr(fcntl, "flock", watched_flock)
+
+    # la prueba hace de otro proceso: tiene el cerrojo, vota y mueve
+    with open(f"{db_path}.lock", "a") as handle:
+        real_flock(handle, fcntl.LOCK_EX)
+        approval = Background(lambda: store.approve("x"), name="approve")
+        assert at_lock.wait(5), "approve no pidio el cerrojo"
+        connection = sqlite3.connect(db_path, timeout=5)
+        with connection:
+            connection.execute("INSERT INTO seen VALUES ('x')")
+            connection.execute(
+                "INSERT INTO votes (image_id, liked, previous_dir) VALUES ('x', 0, 'inbox')")
+        connection.close()
+        dirs["rejected"].mkdir(parents=True)
+        path.rename(dirs["rejected"] / "x.jpg")
+        real_flock(handle, fcntl.LOCK_UN)
+
+    assert approval.finish() is False
+    assert snapshot(dirs) == {("rejected", "x.jpg"): b"pixels"}
+
+
+@pytest.mark.parametrize("operation", ["vote", "undo", "reconcile"])
+def test_images_are_only_moved_while_holding_the_lock(
+        store_mod, open_store, db_path, dirs, put, monkeypatch, operation):
+    put("inbox", "x.jpg", b"pixels")
+    store = open_store()
+    if operation != "vote":
+        bounded(lambda: store.vote("x", True))
+    if operation == "reconcile":
+        (dirs["approved"] / "x.jpg").rename(dirs["inbox"] / "x.jpg")
+    run = {"vote": lambda: store.vote("x", True), "undo": store.undo,
+           "reconcile": store.reconcile}[operation]
+    held = []
+    real_move = store_mod.move
+
+    def probed_move(source, directory):
+        held.append(lock_is_held(fcntl.flock, db_path))
+        real_move(source, directory)
+
+    monkeypatch.setattr(store_mod, "move", probed_move)
+
+    bounded(run)
+
+    assert held == [True]
+    assert not lock_is_held(fcntl.flock, db_path)
+
+
+def test_effective_votes_and_candidates_for_the_classifier(store_mod, open_store, dirs, put):
+    for name in ("liked", "disliked", "changed", "returned", "z-new", "a-new", "m-new"):
+        put("inbox", f"{name}.jpg")
+    put("approved", "auto.jpg")
+    put("rejected", "old.jpg")
+    store = open_store()
+    store.vote("liked", True)
+    store.vote("disliked", False)
+    store.vote("changed", True)
+    store.vote("changed", False)
+    store.vote("returned", True)
+    # votada pero de vuelta en el inbox: tampoco es candidata
+    (dirs["approved"] / "returned.jpg").rename(dirs["inbox"] / "returned.jpg")
+
+    votes = store.votes()
+
+    assert votes == {"liked": True, "disliked": False, "changed": False, "returned": True}
+    assert all(type(value) is bool for value in votes.values())
+    assert store.candidates() == [
+        store_mod.Image(name, "inbox", dirs["inbox"] / f"{name}.jpg")
+        for name in ("a-new", "m-new", "z-new")]

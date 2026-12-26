@@ -3,11 +3,12 @@ name = "wallpaper-downloader"
 version = "0.1.0"
 description = "Descarga wallpapers 4K desde la API de Wallhaven"
 requires-python = ">=3.12"
-dependencies = ["requests"]
+dependencies = ["numpy", "onnxruntime", "pillow", "requests", "scikit-learn"]
 
 [project.scripts]
 wallpaper-downloader = "wallpaper_downloader.main:main"
 wallpaper-review = "wallpaper_downloader.review:main"
+wallpaper-classify = "wallpaper_downloader.classify:main"
 
 [build-system]
 requires = ["setuptools"]

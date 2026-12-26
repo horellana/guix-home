@@ -1,6 +1,7 @@
 """Almacen de imagenes vistas y votos. El sistema de ficheros dice donde esta cada imagen."""
 
 import contextlib
+import fcntl
 import filecmp
 import logging
 import os
@@ -86,6 +87,7 @@ class Store:
     def __init__(self, db_path, dirs=None):
         db_path = Path(db_path)
         db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.lock_path = f"{db_path}.lock"
         self.dirs = {role: Path(path) for role, path in (dirs or {}).items()}
         # el servidor usa la conexion desde varios hilos, de uno en uno
         self.connection = sqlite3.connect(db_path, timeout=BUSY_TIMEOUT, isolation_level=None,
@@ -104,6 +106,14 @@ class Store:
 
     def close(self):
         self.connection.close()
+
+    @contextlib.contextmanager
+    def _locked(self):
+        """Cerrojo para mover ficheros, entre procesos y entre instancias. No se anida."""
+        # un descriptor por adquisicion: flock no excluye a quien comparte el descriptor
+        with open(self.lock_path, "a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield  # al cerrar se suelta
 
     @contextlib.contextmanager
     def _transaction(self):
@@ -155,11 +165,32 @@ class Store:
             skip |= images.keys()
         return result
 
+    def votes(self):
+        """{id: gusta} segun el voto efectivo."""
+        return {image_id: bool(liked) for image_id, liked in self._effective_votes().items()}
+
+    def candidates(self):
+        """Imagenes del inbox sin votar."""
+        return [image for image in self.queue() if image.location == "inbox"]
+
+    def approve(self, image_id):
+        """Pasa a aprobadas, sin registrar voto, una imagen que siga en el inbox y sin votar."""
+        with self._locked():
+            image = self.find(image_id)
+            if image is None or image.location != "inbox" or image_id in self._effective_votes():
+                return False
+            move(image.path, self.dirs["approved"])
+            return True
+
     def counts(self):
         votes = list(self._effective_votes().values())
         return {"pending": len(self.queue()), "liked": votes.count(1), "disliked": votes.count(0)}
 
     def vote(self, image_id, liked):
+        with self._locked():
+            self._vote(image_id, liked)
+
+    def _vote(self, image_id, liked):
         image = self.find(image_id)
         if image is None:
             raise UnknownImageError(image_id)
@@ -177,6 +208,10 @@ class Store:
             move(image.path, self.dirs[role])
 
     def undo(self):
+        with self._locked():
+            return self._undo()
+
+    def _undo(self):
         row = self.connection.execute(
             "SELECT seq, image_id, previous_dir FROM votes ORDER BY seq DESC LIMIT 1").fetchone()
         if row is None:
@@ -191,6 +226,10 @@ class Store:
 
     def reconcile(self):
         """Mueve las imagenes que no estan donde dice su voto y devuelve sus ids."""
+        with self._locked():
+            return self._reconcile()
+
+    def _reconcile(self):
         moved = []
         for image_id, liked in self._effective_votes().items():
             image = self.find(image_id)

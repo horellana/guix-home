@@ -9,7 +9,8 @@
  (srfi srfi-1)
 
  (gnu home)
- (guix channels)         
+ (guix channels)
+ (guix download)
 
  (gnu services)
  (gnu home services)
@@ -96,6 +97,8 @@
  ((guix licenses) #:prefix license:)
  (gnu packages check)
  (gnu packages python-web)
+ (gnu packages python-xyz)
+ (gnu packages machine-learning)
  (gnu packages python-build)
 
  (gnu services mcron)
@@ -334,6 +337,24 @@
 (define wallpapers-db
   (string-append (getenv "HOME") "/.local/share/wallpapers/wallpapers.db"))
 
+;; Vectores para el clasificador de preferencias. Archivos temporales de cálculo:
+;; borrarlos solo cuesta recalcularlos.
+(define wallpapers-embeddings-cache
+  (string-append (getenv "HOME") "/.cache/wallpapers/embeddings.npz"))
+
+;; Codificador de imágenes SigLIP 2 (Apache 2.0). La URL lleva el commit: fija la
+;; versión. Si cambia, los vectores en caché se descartan y se recalculan solos.
+(define wallpapers-model
+  (origin
+    (method url-fetch)
+    (uri (string-append
+          "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX"
+          "/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad"
+          "/onnx/vision_model.onnx"))
+    (file-name "siglip2-base-patch16-224-vision.onnx")
+    (sha256
+     (base32 "1bdwcfqn58mydkr8m3kadas37816dfyi4nfcx72aghs084zkwmy0"))))
+
 ;; Descargador de wallpapers: la fuente vive en este mismo repo, así que
 ;; `local-file' evita mantener una copia sincronizada en ~/guix-packages.
 ;; pyproject-build-system envuelve bin/wallpaper-downloader con GUIX_PYTHONPATH,
@@ -349,7 +370,13 @@
                                                    ".pytest_cache" ".ruff_cache"
                                                    "__pycache__"))))))
     (build-system pyproject-build-system)
-    (propagated-inputs (list python-requests))
+    (propagated-inputs (list python-requests
+                             ;; solo para wallpaper-classify
+                             python-numpy
+                             python-pillow
+                             python-scikit-learn
+                             onnxruntime
+                             (list onnxruntime "python")))
     (native-inputs (list python-setuptools python-wheel python-pytest))
     (home-page "https://wallhaven.cc")
     (synopsis "Descarga wallpapers 4K desde la API de Wallhaven")
@@ -570,20 +597,45 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		#~(job
 		   '(next-hour)
 		   (string-append
+		    ;; con Wallhaven caído, los reintentos no deben solaparse con la hora siguiente
+		    #$(file-append coreutils "/bin/timeout") " 45m "
 		    #$(file-append wallpaper-downloader "/bin/wallpaper-downloader")
 		    " --category GENERAL"
 		    ;; una peticion por combinacion consulta x color (negro y gris oscuro de la paleta de Wallhaven)
 		    " --query id:37 --query id:32" ; etiquetas exactas nature (37) y space (32) de Wallhaven; q=texto es difusa y colaba capturas de juegos
 		    " --color 000000 --color 424153"
-			    ;; los mejores del ultimo año, 3 paginas por combinacion; lo ya descargado se omite
-			    " --sorting toplist --top-range 1y --pages 3"
-		    ;; al inbox: solo pasan a la rotación con un voto en wallpaper-review
+		    ;; otros oscuros: azul, verde, marrón y rojo
+		    " --color 333399 --color 336600 --color 663300 --color 660000"
+			    ;; los mejores del ultimo año, hasta 8 paginas por combinacion; lo ya descargado se omite
+			    " --sorting toplist --top-range 1y --pages 8"
+		    ;; de a poco, para no llenar el inbox de golpe
+		    " --limit 10"
+		    ;; al inbox: pasan a la rotación con un voto o si las aprueba el clasificador
 		    " --output-path " #$wallpapers-inbox-dir
 		    ;; la base recuerda lo ya visto para no volver a bajar lo movido o borrado
 		    " --db " #$wallpapers-db
 		    " --known-dir " #$wallpapers-approved-dir
 		    " --known-dir " #$wallpapers-rejected-dir)
-		   "wallpaper-downloader-job")))))
+		   "wallpaper-downloader-job")
+		;; proceso aparte: aprueba lo que el modelo da por bueno y deja el resto
+		;; en el inbox; nunca rechaza
+		#~(job
+		   '(next-minute '(20))
+		   (string-append
+		    ;; un solo hilo también en el álgebra de scikit-learn
+		    "OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 "
+		    #$(file-append coreutils "/bin/nice") " -n 19 "
+		    #$(file-append coreutils "/bin/timeout") " 45m "
+		    #$(file-append wallpaper-downloader "/bin/wallpaper-classify")
+		    " --inbox " #$wallpapers-inbox-dir
+		    " --approved " #$wallpapers-approved-dir
+		    " --rejected " #$wallpapers-rejected-dir
+		    " --db " #$wallpapers-db
+		    " --cache " #$wallpapers-embeddings-cache
+		    " --model " #$wallpapers-model
+		    ;; exigencia: deja pasar la mitad de lo que gusta; más alto = más permisivo
+		    " --keep 0.5")
+		   "wallpaper-classify-job")))))
 
     (service home-bash-service-type
 	     (home-bash-configuration
