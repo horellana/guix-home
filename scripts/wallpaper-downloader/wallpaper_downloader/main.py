@@ -1,4 +1,5 @@
 import argparse
+import functools
 import hashlib
 import itertools
 import logging
@@ -26,6 +27,7 @@ CONTENT_FILTER = {
 
 # lo que llega de la API acaba en una ruta: solo se admite lo conocido
 ID_PATTERN = re.compile(r"[A-Za-z0-9]+")
+THEME_PATTERN = re.compile(r"[a-z0-9-]+")
 FILE_TYPES = {"image/jpeg", "image/png"}
 
 # la API admite 45 busquedas por minuto
@@ -178,7 +180,7 @@ def write_atomically(output_path, content):
         os.close(descriptor)
 
 
-def download_wallpaper(url, output_path, logger):
+def download_wallpaper(url, output_path, logger, before_write=lambda: None):
     """Devuelve True si ha bajado el fichero, False si ya estaba."""
     # con toplist los resultados casi no cambian entre ejecuciones: no volver a bajar lo que ya esta
     if os.path.exists(output_path):
@@ -186,10 +188,17 @@ def download_wallpaper(url, output_path, logger):
 
     response = fetch(url, timeout=60)
     response.raise_for_status()
+    before_write()
     write_atomically(output_path, response.content)
 
     print({ "action": "DOWNLOAD_WALLPAPER", "url": url, "output_path": output_path})
     return True
+
+
+def record_theme(store, image_id, theme):
+    """Va antes que el fichero: en el inbox y sin tema lo juzgaria el modelo de otro."""
+    if store and theme:
+        store.set_theme(image_id, theme)
 
 
 def download_all(args, store, logger):
@@ -207,7 +216,9 @@ def download_all(args, store, logger):
             continue
         output_path = os.path.join(args.output_path, wallpaper["file_name"])
         try:
-            downloaded += download_wallpaper(wallpaper["url"], output_path, logger)
+            downloaded += download_wallpaper(
+                wallpaper["url"], output_path, logger,
+                functools.partial(record_theme, store, wallpaper["id"], args.theme))
             if store:
                 store.add_seen([wallpaper["id"]])
         except (requests.RequestException, OSError, sqlite3.Error) as error:
@@ -244,6 +255,7 @@ def main(argv=None):
     parser.add_argument("--top-range", choices=["1d", "3d", "1w", "1M", "3M", "6M", "1y"])
     parser.add_argument("--pages", type=int, default=1)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--theme", help="tema que se anota en lo que se baje")
     parser.add_argument("--db")
     parser.add_argument("--known-dir", action="append", default=[])
     args = parser.parse_args(argv)
@@ -262,6 +274,10 @@ def main(argv=None):
 
     if args.limit is not None and args.limit < 1:
         print({ "action": "INVALID_COMMAND_LINE_ARG", "arg": "--limit"}, file=sys.stderr)
+        return 1
+
+    if args.theme is not None and not THEME_PATTERN.fullmatch(args.theme):
+        print({ "action": "INVALID_COMMAND_LINE_ARG", "arg": "--theme"}, file=sys.stderr)
         return 1
 
     try:

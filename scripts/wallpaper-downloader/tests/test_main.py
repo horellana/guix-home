@@ -629,3 +629,72 @@ def test_limit_that_is_not_positive_is_refused_before_any_request(
     assert code == 1
     assert stderr_lines(capsys) == [{"action": "INVALID_COMMAND_LINE_ARG", "arg": "--limit"}]
     assert wallhaven.requests == []
+
+
+# --- --theme
+
+
+def test_theme_is_recorded_only_for_the_images_downloaded_in_this_run(
+        wallhaven, db_path, dirs, put, open_store):
+    put("inbox", "old1.png")
+    put("approved", "old2.png")
+    wallhaven.add("old1")
+    wallhaven.add("old2")
+    bad = wallhaven.add("bad111")
+    wallhaven.images[wallhaven.path_of(bad)] = (404, b"not found", 9)
+    wallhaven.add("new1")
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "--known-dir", dirs["approved"],
+                          "--theme", "sci-fi-2")
+
+    assert code == 1
+    store = open_store()
+    assert store.themes() == {"new1": "sci-fi-2"}
+    assert {"old1", "old2", "new1"} <= store.seen_ids()
+
+
+def test_theme_without_a_database_is_ignored(wallhaven, tmp_path, capsys):
+    wallhaven.add("abc123")
+    output = tmp_path / "out"
+
+    code = run_downloader(output, "--theme", "anime")
+
+    assert code == 0
+    assert files_under(tmp_path) == [output / "abc123.png"]
+    assert files_under(Path(os.environ["HOME"])) == []
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("theme", [
+    "", "Anime", "two words", "sci_fi", "../anime", "anime\n", "a\u00f1o"])
+def test_an_invalid_theme_is_refused_before_any_request(
+        wallhaven, db_path, dirs, capsys, theme):
+    wallhaven.add("abc123")
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "--theme", theme)
+
+    assert code == 1
+    assert stderr_lines(capsys) == [{"action": "INVALID_COMMAND_LINE_ARG", "arg": "--theme"}]
+    assert wallhaven.requests == []
+
+
+def test_a_run_cut_short_after_saving_an_image_has_already_recorded_its_theme(
+        wallhaven, db_path, dirs, monkeypatch):
+    from wallpaper_downloader import store as store_mod
+
+    wallhaven.add("new111")
+    register = store_mod.Store.add_seen
+
+    def fail_once_saved(self, ids, theme=None):
+        ids = list(ids)
+        if "new111" in ids:
+            raise sqlite3.OperationalError("cortado")
+        register(self, ids, theme)
+
+    monkeypatch.setattr(store_mod.Store, "add_seen", fail_once_saved)
+
+    assert run_downloader(dirs["inbox"], "--db", db_path, "--theme", "anime") == 1
+
+    assert [p.stem for p in dirs["inbox"].iterdir()] == ["new111"]
+    with store_mod.Store(db_path) as store:
+        assert store.themes() == {"new111": "anime"}

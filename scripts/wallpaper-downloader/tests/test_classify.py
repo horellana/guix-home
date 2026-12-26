@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 from test_embedding import write_tiny_model
 
-SUMMARY_KEYS = {"action", "votes", "auc", "threshold", "approved", "waiting"}
+SUMMARY_KEYS = {"action", "theme", "votes", "auc", "threshold", "approved", "waiting"}
 
 
 @pytest.fixture
@@ -71,18 +71,20 @@ class World:
         self.put = put
         self.vectors = {}
 
-    def vote(self, liked_count, disliked_count, shift=4, seed=0):
+    def vote(self, liked_count, disliked_count, shift=4, seed=0, theme=None):
         rng = np.random.default_rng(seed)
         for prefix, count, moved, liked in (("liked", liked_count, shift, True),
                                             ("disliked", disliked_count, 0, False)):
             for i, vector in enumerate(samples(rng, count, moved)):
-                image_id = f"{prefix}{i:02}"
-                self.add(image_id, vector)
+                image_id = f"{theme}-{prefix}{i:02}" if theme else f"{prefix}{i:02}"
+                self.add(image_id, vector, theme)
                 self.store.vote(image_id, liked)
 
-    def add(self, image_id, vector):
+    def add(self, image_id, vector, theme=None):
         self.put("inbox", f"{image_id}.jpg")
         self.vectors[image_id] = vector
+        if theme:
+            self.store.add_seen([image_id], theme=theme)
 
 
 @pytest.fixture
@@ -215,7 +217,7 @@ def test_nothing_is_approved_without_twenty_votes_of_each_kind(
         assert isinstance(summary["threshold"], float)
     else:
         [blocked] = of_action(lines, "NOT_TRAINED")
-        assert set(blocked) == {"action", "reason"} and blocked["reason"]
+        assert set(blocked) == {"action", "theme", "reason"} and blocked["reason"]
         assert of_action(lines, "APPROVE") == []
         assert (summary["auc"], summary["threshold"]) == (None, None)
         assert (summary["approved"], summary["waiting"]) == (0, 1)
@@ -345,6 +347,7 @@ def test_a_dry_run_reports_the_same_approvals_without_moving_anything(run, world
 def test_vectors_computed_before_a_model_failure_are_kept(
         run, world, embedding_mod, cache_path):
     world.vote(20, 20)
+    world.add("new", ideal(-1))
 
     def fail_on_fifth(image_id):
         if len(embedder.calls) == 5:
@@ -387,17 +390,28 @@ def dark(path, seed):
 
 @pytest.fixture
 def gallery(open_store, dirs):
-    """Gustan las claras y no las oscuras: 20 votos de cada y, si se pide, dos candidatas."""
-    def _gallery(candidates=True):
+    """Gustan las claras y no las oscuras: 20 votos de cada y, si se pide, dos candidatas.
+
+    Con themes, cada tema recibe las mismas imagenes con su nombre como prefijo del id.
+    """
+    def _gallery(candidates=True, themes=(None,)):
         dirs["inbox"].mkdir(parents=True, exist_ok=True)
         store = open_store()
-        for i in range(20):
-            for prefix, make, liked in (("liked", bright, True), ("disliked", dark, False)):
-                make(dirs["inbox"] / f"{prefix}{i:02}.png", seed=2 * i + liked)
-                store.vote(f"{prefix}{i:02}", liked)
-        if candidates:
-            picture(dirs["inbox"] / "new-bright.png", 255, 255, seed=0)
-            picture(dirs["inbox"] / "new-dark.png", 0, 0, seed=0)
+        for theme in themes:
+            start = f"{theme}-" if theme else ""
+            added = []
+            for i in range(20):
+                for prefix, make, liked in (("liked", bright, True), ("disliked", dark, False)):
+                    image_id = f"{start}{prefix}{i:02}"
+                    make(dirs["inbox"] / f"{image_id}.png", seed=2 * i + liked)
+                    store.vote(image_id, liked)
+                    added.append(image_id)
+            if candidates:
+                picture(dirs["inbox"] / f"{start}new-bright.png", 255, 255, seed=0)
+                picture(dirs["inbox"] / f"{start}new-dark.png", 0, 0, seed=0)
+                added += [f"{start}new-bright", f"{start}new-dark"]
+            if theme:
+                store.add_seen(added, theme=theme)
         store.close()
 
     return _gallery
@@ -421,7 +435,7 @@ def test_command_approves_what_resembles_the_liked_images(
     lines = lines_of(capsys.readouterr().out)
     [approval] = of_action(lines, "APPROVE")
     summary = summary_of(lines)
-    assert set(approval) == {"action", "id", "score"}
+    assert set(approval) == {"action", "theme", "id", "score"}
     assert approval["id"] == "new-bright"
     assert approval["score"] >= summary["threshold"]
     assert (summary["votes"], summary["approved"], summary["waiting"]) == (40, 1, 1)
@@ -480,7 +494,7 @@ def test_command_without_candidates_does_not_load_the_model(
 
     assert code == 0
     assert lines_of(capsys.readouterr().out) == [
-        {"action": "SUMMARY", "votes": 3, "auc": None, "threshold": None,
+        {"action": "SUMMARY", "theme": None, "votes": 3, "auc": None, "threshold": None,
          "approved": 0, "waiting": 0}]
 
 
@@ -493,3 +507,169 @@ def test_command_rejects_a_keep_outside_zero_to_one(
         bounded(lambda: classify_mod.main(argv))
 
     assert caught.value.code == 2
+
+
+# --- un modelo y un umbral por tema
+
+
+def summaries_of(lines):
+    """Los SUMMARY por tema, en el orden en que se emitieron."""
+    summaries = of_action(lines, "SUMMARY")
+    assert all(set(summary) == SUMMARY_KEYS for summary in summaries)
+    by_theme = {summary["theme"]: summary for summary in summaries}
+    assert len(by_theme) == len(summaries)
+    return by_theme
+
+
+def counts(summary):
+    return summary["votes"], summary["approved"], summary["waiting"]
+
+
+def test_each_theme_is_judged_by_its_own_votes_even_with_opposite_tastes(
+        run, world, dirs, capsys):
+    # sin tema registrado ("general") gustan los vectores positivos; en anime, justo los contrarios
+    world.vote(30, 30, seed=1)
+    rng = np.random.default_rng(2)
+    for prefix, shift, liked in (("liked", 0, True), ("disliked", 4, False)):
+        for i, vector in enumerate(samples(rng, 25, shift)):
+            image_id = f"anime-{prefix}{i:02}"
+            world.add(image_id, vector, "anime")
+            world.store.vote(image_id, liked)
+    for theme, start in ((None, "general"), ("anime", "anime")):
+        world.add(f"{start}-plus", ideal(), theme)
+        world.add(f"{start}-minus", ideal(-1), theme)
+
+    assert run() is True
+
+    assert names(dirs, "inbox") == {"general-minus", "anime-plus"}
+    assert {"general-plus", "anime-minus"} <= names(dirs, "approved")
+    lines = lines_of(capsys.readouterr().out)
+    assert of_action(lines, "NOT_TRAINED") == []
+    assert sorted((line["theme"], line["id"]) for line in of_action(lines, "APPROVE")) == [
+        ("anime", "anime-minus"), ("general", "general-plus")]
+    summaries = summaries_of(lines)
+    assert list(summaries) == ["anime", "general"]
+    assert counts(summaries["anime"]) == (50, 1, 1)
+    assert counts(summaries["general"]) == (60, 1, 1)
+    assert all(summary["auc"] >= 0.65 for summary in summaries.values())
+
+
+def test_a_theme_with_its_own_keep_does_not_change_how_strict_the_others_are(
+        run, world, dirs, capsys):
+    # los dos temas tienen exactamente los mismos datos: solo los distingue keep
+    held_out = {theme: [f"{theme}-new{i:02}" for i in range(40)]
+                for theme in ("anime", "space")}
+    for theme, ids in held_out.items():
+        world.vote(40, 40, shift=2, seed=2, theme=theme)
+        for image_id, vector in zip(ids, samples(np.random.default_rng(100), 40, 2),
+                                    strict=True):
+            world.add(image_id, vector, theme)
+
+    assert run(keep=0.1, keep_by_theme={"anime": 0.9}) is True
+
+    approved = names(dirs, "approved")
+    share = {theme: len(approved & set(ids)) / len(ids) for theme, ids in held_out.items()}
+    assert share["anime"] > 0.6
+    assert share["space"] < 0.4
+    summaries = summaries_of(lines_of(capsys.readouterr().out))
+    assert summaries["anime"]["threshold"] < summaries["space"]["threshold"]
+
+
+@pytest.mark.parametrize("problem", ["too few votes", "no learnable taste"])
+def test_a_theme_that_cannot_be_trained_does_not_block_the_others(
+        run, world, dirs, capsys, problem):
+    # el tema inservible va primero en orden alfabetico
+    if problem == "too few votes":
+        world.vote(19, 25, theme="anime")
+        votes = 44
+    else:
+        world.vote(40, 40, shift=0, theme="anime")
+        votes = 80
+    world.vote(20, 20, theme="space")
+    world.add("anime-new", ideal(), "anime")
+    world.add("space-new", ideal(), "space")
+
+    assert run() is True
+
+    assert names(dirs, "inbox") == {"anime-new"}
+    assert "space-new" in names(dirs, "approved")
+    lines = lines_of(capsys.readouterr().out)
+    [blocked] = of_action(lines, "NOT_TRAINED")
+    assert blocked["theme"] == "anime" and blocked["reason"]
+    assert [(line["theme"], line["id"]) for line in of_action(lines, "APPROVE")] == [
+        ("space", "space-new")]
+    summaries = summaries_of(lines)
+    assert counts(summaries["anime"]) == (votes, 0, 1)
+    assert summaries["anime"]["threshold"] is None
+    assert counts(summaries["space"]) == (40, 1, 0)
+
+
+def test_a_failed_move_in_one_theme_does_not_stop_the_next_theme(run, world, dirs, put, capsys):
+    for theme in ("anime", "space"):
+        world.vote(20, 20, theme=theme)
+        world.add(f"{theme}-new", ideal(), theme)
+    put("approved", "anime-new.jpg", b"otra imagen distinta")
+
+    assert run() is False
+
+    output = capsys.readouterr()
+    assert "anime-new" in output.err
+    assert names(dirs, "inbox") == {"anime-new"}
+    assert "space-new" in names(dirs, "approved")
+    summaries = summaries_of(lines_of(output.out))
+    assert counts(summaries["anime"])[1] == 0
+    assert counts(summaries["space"]) == (40, 1, 0)
+
+
+def test_themes_without_candidates_are_neither_embedded_nor_reported(run, world, capsys):
+    world.vote(20, 20, theme="anime")
+    world.vote(20, 20, theme="space")
+    world.add("space-new", ideal(-1), "space")
+    embedder = FakeEmbedder(world.vectors)
+
+    assert run(embedder) is True
+
+    assert sorted(embedder.calls) == sorted(
+        image_id for image_id in world.vectors if image_id.startswith("space-"))
+    assert list(summaries_of(lines_of(capsys.readouterr().out))) == ["space"]
+
+
+def test_without_candidates_in_any_theme_one_summary_counts_every_vote(
+        classify_mod, gallery, db_path, dirs, tmp_path, cache_path, capsys):
+    gallery(candidates=False, themes=("anime", None))
+
+    code = bounded(lambda: classify_mod.main(
+        cli_args(db_path, dirs, tmp_path / "no-model.onnx", cache_path)))
+
+    assert code == 0
+    assert lines_of(capsys.readouterr().out) == [
+        {"action": "SUMMARY", "theme": None, "votes": 80, "auc": None, "threshold": None,
+         "approved": 0, "waiting": 0}]
+
+
+def test_command_keep_for_overrides_keep_only_for_the_named_themes(
+        classify_mod, gallery, db_path, dirs, tmp_path, cache_path, capsys):
+    gallery(themes=("anime", "nature", "space"))  # mismos datos en los tres
+    model = write_tiny_model(tmp_path / "tiny.onnx")
+
+    code = bounded(lambda: classify_mod.main(cli_args(
+        db_path, dirs, model, cache_path, "--keep", "0.5", "--keep-for", "anime=0.9",
+        "--keep-for", "space=0.1", "--dry-run")))
+
+    assert code == 0
+    summaries = summaries_of(lines_of(capsys.readouterr().out))
+    threshold = {theme: summary["threshold"] for theme, summary in summaries.items()}
+    assert threshold["anime"] < threshold["nature"] < threshold["space"]
+
+
+@pytest.mark.parametrize("value", [
+    "anime", "anime=", "anime=0", "anime=1", "anime=-0.1", "anime=nan", "anime=abc"])
+def test_command_rejects_a_bad_keep_for(
+        classify_mod, db_path, dirs, tmp_path, cache_path, capsys, value):
+    argv = cli_args(db_path, dirs, tmp_path / "model.onnx", cache_path, f"--keep-for={value}")
+
+    with pytest.raises(SystemExit) as caught:
+        bounded(lambda: classify_mod.main(argv))
+
+    assert caught.value.code == 2
+    assert "unrecognized arguments" not in capsys.readouterr().err

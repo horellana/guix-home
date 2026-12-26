@@ -533,3 +533,52 @@ def test_effective_votes_and_candidates_for_the_classifier(store_mod, open_store
     assert store.candidates() == [
         store_mod.Image(name, "inbox", dirs["inbox"] / f"{name}.jpg")
         for name in ("a-new", "m-new", "z-new")]
+
+
+# --- tema de cada imagen
+
+
+def test_a_version_1_database_without_themes_gains_them_keeping_votes_and_seen(
+        open_store, db_path, put, query_db):
+    put("inbox", "x.jpg")
+    with open_store() as store:
+        store.add_seen(["x", "y"])
+        store.vote("x", True)
+    # asi la dejaba la version anterior
+    connection = sqlite3.connect(db_path)
+    connection.execute("DROP TABLE IF EXISTS themes")
+    connection.commit()
+    connection.close()
+    votes = query_db("SELECT * FROM votes")
+    seen = query_db("SELECT * FROM seen ORDER BY 1")
+
+    reopened = open_store()
+
+    assert reopened.themes() == {}
+    assert query_db("SELECT * FROM votes") == votes
+    assert query_db("SELECT * FROM seen ORDER BY 1") == seen
+    assert query_db("PRAGMA user_version") == [(1,)]
+    reopened.add_seen(["z"], theme="anime")
+    assert reopened.themes() == {"z": "anime"}
+
+
+def test_the_first_theme_recorded_for_an_image_wins(open_store, query_db):
+    with open_store() as store:
+        store.add_seen(["a", "b"], theme="anime")
+        store.add_seen(["b", "c"], theme="space")
+
+    reopened = open_store()
+
+    assert reopened.themes() == {"a": "anime", "b": "anime", "c": "space"}
+    assert reopened.seen_ids() == {"a", "b", "c"}
+    assert query_db("PRAGMA user_version") == [(1,)]
+
+
+def test_marking_images_seen_without_a_theme_records_no_theme(open_store):
+    store = open_store()
+    store.add_seen(["a"], theme="anime")
+
+    store.add_seen(["a", "b"])
+
+    assert store.themes() == {"a": "anime"}
+    assert store.seen_ids() == {"a", "b"}

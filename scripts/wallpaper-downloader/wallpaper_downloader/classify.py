@@ -6,6 +6,7 @@ Nunca rechaza nada: lo que no aprueba se queda en el inbox para votarlo.
 import argparse
 import sqlite3
 import sys
+from collections import defaultdict
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -20,6 +21,7 @@ from wallpaper_downloader.store import ROLES, MoveConflictError, Store, StoreVer
 MIN_VOTES = 20  # de cada clase
 MIN_AUC = 0.65
 FOLDS = 5
+DEFAULT_THEME = "general"  # el de las imagenes sin tema anotado
 
 
 class NotTrainedError(Exception):
@@ -38,9 +40,9 @@ def report_error(action, **fields):
     print({"action": action, **fields}, file=sys.stderr)
 
 
-def report_summary(votes, waiting, auc=None, threshold=None, approved=0):
-    report("SUMMARY", votes=votes, auc=auc, threshold=threshold, approved=approved,
-           waiting=waiting)
+def report_summary(theme, votes, waiting, auc=None, threshold=None, approved=0):
+    report("SUMMARY", theme=theme, votes=votes, auc=auc, threshold=threshold,
+           approved=approved, waiting=waiting)
 
 
 def embed_image(store, embedder, image_id):
@@ -104,7 +106,7 @@ def score_candidates(model, vectors, candidates):
     return list(zip(ids, scores.tolist(), strict=True))
 
 
-def approve_all(store, decisions, dry_run):
+def approve_all(store, theme, decisions, dry_run):
     """Aprueba cada (id, puntuacion) y devuelve (aprobadas, fallos al mover)."""
     approved = failed = 0
     for image_id, score in decisions:
@@ -115,35 +117,57 @@ def approve_all(store, decisions, dry_run):
             report_error("MOVE_ERROR", id=image_id, error=str(error))
             failed += 1
             continue
-        report("APPROVE", id=image_id, score=score)
+        report("APPROVE", theme=theme, id=image_id, score=score)
         approved += 1
     return approved, failed
 
 
-def classify(store, embedder, cache, keep=0.5, dry_run=False):
-    """False si fallo algun movimiento."""
-    votes = store.votes()
-    candidates = store.candidates()
-    image_ids = sorted(votes) + [image.id for image in candidates]
-    vectors = gather_vectors(store, embedder, cache, image_ids)
+def classify_theme(store, theme, votes, candidates, vectors, keep, dry_run):
+    """Entrena y decide solo con las imagenes del tema. False si fallo algun movimiento."""
     voted = [image_id for image_id in sorted(votes) if image_id in vectors]
     try:
         model, auc, threshold = train(
             np.array([vectors[image_id] for image_id in voted]),
             np.array([votes[image_id] for image_id in voted], dtype=bool), keep)
     except NotTrainedError as error:
-        report("NOT_TRAINED", reason=str(error))
-        report_summary(len(votes), waiting=len(store.candidates()), auc=error.auc)
+        report("NOT_TRAINED", theme=theme, reason=str(error))
+        report_summary(theme, len(votes), count_waiting(store, candidates), auc=error.auc)
         return True
 
     decisions = [(image_id, score)
                  for image_id, score in score_candidates(model, vectors, candidates)
                  if score >= threshold]
-    approved, failed = approve_all(store, decisions, dry_run)
+    approved, failed = approve_all(store, theme, decisions, dry_run)
     # en un simulacro las aprobadas siguen en el inbox
-    waiting = len(store.candidates()) - (approved if dry_run else 0)
-    report_summary(len(votes), waiting, auc, threshold, approved)
+    waiting = count_waiting(store, candidates) - (approved if dry_run else 0)
+    report_summary(theme, len(votes), waiting, auc, threshold, approved)
     return not failed
+
+
+def count_waiting(store, candidates):
+    """Cuantas de estas candidatas siguen en el inbox sin votar."""
+    return len({image.id for image in candidates} & {image.id for image in store.candidates()})
+
+
+def classify(store, embedder, cache, keep=0.5, dry_run=False, keep_by_theme=None):
+    """Un modelo por tema: el gusto cambia mucho de uno a otro. False si fallo un movimiento."""
+    waiting = store.candidates()
+    # despues de las candidatas: el tema se anota antes de que llegue cada fichero
+    themes = store.themes()
+    votes, candidates = defaultdict(dict), defaultdict(list)
+    for image_id, liked in store.votes().items():
+        votes[themes.get(image_id, DEFAULT_THEME)][image_id] = liked
+    for image in waiting:
+        candidates[themes.get(image.id, DEFAULT_THEME)].append(image)
+
+    image_ids = [image_id for theme in sorted(candidates)
+                 for image_id in [*sorted(votes[theme]), *(i.id for i in candidates[theme])]]
+    vectors = gather_vectors(store, embedder, cache, image_ids)
+    succeeded = True
+    for theme in sorted(candidates):
+        succeeded &= classify_theme(store, theme, votes[theme], candidates[theme], vectors,
+                                    (keep_by_theme or {}).get(theme, keep), dry_run)
+    return succeeded
 
 
 def fraction(text):
@@ -151,6 +175,13 @@ def fraction(text):
     if not 0 < value < 1:
         raise argparse.ArgumentTypeError("debe estar entre 0 y 1, sin incluirlos")
     return value
+
+
+def theme_fraction(text):
+    theme, separator, value = text.partition("=")
+    if not theme or not separator:
+        raise argparse.ArgumentTypeError("debe ser TEMA=FRACCION")
+    return theme, fraction(value)
 
 
 def parse_args(argv):
@@ -163,6 +194,8 @@ def parse_args(argv):
     parser.add_argument("--cache", required=True, metavar="PATH")
     parser.add_argument("--keep", type=fraction, default=0.5,
                         help="fraccion de las que gustan que pasa el umbral")
+    parser.add_argument("--keep-for", action="append", default=[], type=theme_fraction,
+                        metavar="THEME=KEEP", help="otra fraccion para un tema")
     parser.add_argument("--dry-run", action="store_true", help="no mueve nada")
     return parser.parse_args(argv)
 
@@ -170,11 +203,11 @@ def parse_args(argv):
 def run(args, store):
     # sin candidatas no se lee el modelo, ni siquiera para la clave de la cache
     if not store.candidates():
-        report_summary(len(store.votes()), waiting=0)
+        report_summary(None, len(store.votes()), waiting=0)
         return True
     embedder = Embedder(args.model)
     cache = EmbeddingCache(args.cache, embedder.key)
-    return classify(store, embedder, cache, args.keep, args.dry_run)
+    return classify(store, embedder, cache, args.keep, args.dry_run, dict(args.keep_for))
 
 
 def main(argv=None):

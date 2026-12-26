@@ -26,6 +26,12 @@ SCHEMA = (
     )""",
 )
 
+# tabla anadida despues sin subir la version: el codigo anterior la ignora y sigue funcionando
+THEMES_TABLE = """CREATE TABLE IF NOT EXISTS themes (
+    image_id TEXT PRIMARY KEY,
+    theme TEXT NOT NULL
+)"""
+
 # voto efectivo: el ultimo de cada imagen
 EFFECTIVE_VOTES = """SELECT image_id, liked FROM votes
     WHERE seq IN (SELECT MAX(seq) FROM votes GROUP BY image_id)"""
@@ -135,11 +141,25 @@ class Store:
                 for statement in SCHEMA:
                     self.connection.execute(statement)
                 self.connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            self.connection.execute(THEMES_TABLE)
 
-    def add_seen(self, ids):
+    def add_seen(self, ids, theme=None):
+        ids = list(ids)
         with self._transaction():
             self.connection.executemany("INSERT OR IGNORE INTO seen VALUES (?)",
                                         [(image_id,) for image_id in ids])
+            if theme is not None:
+                # se queda el primer tema con el que se encontro
+                self.connection.executemany("INSERT OR IGNORE INTO themes VALUES (?, ?)",
+                                            [(image_id, theme) for image_id in ids])
+
+    def set_theme(self, image_id, theme):
+        """Anota el tema; si ya tenia uno, se queda el primero."""
+        self.connection.execute("INSERT OR IGNORE INTO themes VALUES (?, ?)", (image_id, theme))
+
+    def themes(self):
+        """{id: tema} de las imagenes que lo tienen anotado."""
+        return dict(self.connection.execute("SELECT image_id, theme FROM themes"))
 
     def seen_ids(self):
         return {row[0] for row in self.connection.execute("SELECT image_id FROM seen")}

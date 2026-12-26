@@ -384,6 +384,26 @@
 API de Wallhaven a un directorio local, omitiendo los que ya existen.")
     (license license:gpl3+)))
 
+;; Línea de comandos de una descarga; OPTIONS dice qué buscar y cuánto.
+(define (wallpaper-download-command options)
+  #~(string-append
+     ;; con Wallhaven caído, los reintentos no deben solaparse con la hora siguiente
+     #$(file-append coreutils "/bin/timeout") " 45m "
+     #$(file-append wallpaper-downloader "/bin/wallpaper-downloader")
+     " " #$options
+     ;; una petición por combinación de consulta y color: negro y gris oscuro de la
+     ;; paleta de Wallhaven, y otros oscuros (azul, verde, marrón y rojo)
+     " --color 000000 --color 424153"
+     " --color 333399 --color 336600 --color 663300 --color 660000"
+     ;; los mejores del último año; lo ya descargado se omite
+     " --sorting toplist --top-range 1y"
+     ;; al inbox: pasan a la rotación con un voto o si las aprueba el clasificador
+     " --output-path " #$wallpapers-inbox-dir
+     ;; la base recuerda lo ya visto para no volver a bajar lo movido o borrado
+     " --db " #$wallpapers-db
+     " --known-dir " #$wallpapers-approved-dir
+     " --known-dir " #$wallpapers-rejected-dir))
+
 ;; Atajo de sway: vota "no me gusta" el fondo actual, pone otro y avisa.
 (define wallpaper-dislike-script
   (mixed-text-file
@@ -614,27 +634,18 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		   "random-wallpaper-job")
 		#~(job
 		   '(next-hour)
-		   (string-append
-		    ;; con Wallhaven caído, los reintentos no deben solaparse con la hora siguiente
-		    #$(file-append coreutils "/bin/timeout") " 45m "
-		    #$(file-append wallpaper-downloader "/bin/wallpaper-downloader")
-		    " --category GENERAL+ANIME" ; con GENERAL solo, el tag anime casi no da resultados
-		    ;; una peticion por combinacion consulta x color (negro y gris oscuro de la paleta de Wallhaven)
-		    " --query id:37 --query id:32 --query id:1" ; etiquetas exactas nature (37), space (32) y anime (1) de Wallhaven; q=texto es difusa y colaba capturas de juegos
-		    " --color 000000 --color 424153"
-		    ;; otros oscuros: azul, verde, marrón y rojo
-		    " --color 333399 --color 336600 --color 663300 --color 660000"
-			    ;; los mejores del ultimo año, hasta 8 paginas por combinacion; lo ya descargado se omite
-			    " --sorting toplist --top-range 1y --pages 8"
-		    ;; de a poco, para no llenar el inbox de golpe
-		    " --limit 10"
-		    ;; al inbox: pasan a la rotación con un voto o si las aprueba el clasificador
-		    " --output-path " #$wallpapers-inbox-dir
-		    ;; la base recuerda lo ya visto para no volver a bajar lo movido o borrado
-		    " --db " #$wallpapers-db
-		    " --known-dir " #$wallpapers-approved-dir
-		    " --known-dir " #$wallpapers-rejected-dir)
+		   ;; etiquetas exactas nature (37) y space (32) de Wallhaven; q=texto
+		   ;; es difusa y colaba capturas de juegos
+		   #$(wallpaper-download-command
+		      "--category GENERAL --query id:37 --query id:32 --pages 8 --limit 10")
 		   "wallpaper-downloader-job")
+		;; anime (1) va aparte: con su tema, el clasificador le da modelo propio.
+		;; Con la categoría GENERAL sola casi no da resultados
+		#~(job
+		   '(next-minute '(10))
+		   #$(wallpaper-download-command
+		      "--category GENERAL+ANIME --query id:1 --theme anime --pages 14 --limit 5")
+		   "wallpaper-downloader-anime-job")
 		;; proceso aparte: aprueba lo que el modelo da por bueno y deja el resto
 		;; en el inbox; nunca rechaza
 		#~(job
@@ -652,7 +663,9 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		    " --cache " #$wallpapers-embeddings-cache
 		    " --model " #$wallpapers-model
 		    ;; exigencia: deja pasar la mitad de lo que gusta; más alto = más permisivo
-		    " --keep 0.5")
+		    " --keep 0.5"
+		    ;; del anime gusta 1 de cada 4: más exigente para que no se cuelen
+		    " --keep-for anime=0.3")
 		   "wallpaper-classify-job")))))
 
     (service home-bash-service-type
