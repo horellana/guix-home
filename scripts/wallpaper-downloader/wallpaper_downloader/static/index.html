@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisar wallpapers</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; padding: 8px;
+    background: #000000; color: #e0e0e0; font: 11pt "Noto Sans", sans-serif;
+  }
+  header, footer { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; }
+  header { color: #7d7d7c; }
+  main { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  img.loading { visibility: hidden; }
+  #error { color: #bf1717; text-align: center; }
+  #error:empty { display: none; }
+  button {
+    background: #111111; color: #e0e0e0; border: 1px solid #222222; border-radius: 6px;
+    padding: 8px 16px; font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: #2777ff; }
+  button:focus-visible { outline: 2px solid #2777ff; outline-offset: 2px; }
+  kbd { color: #7d7d7c; }
+</style>
+</head>
+<body>
+<header>
+  <span>Pendientes: <span id="pending">-</span></span>
+  <span>Me gusta: <span id="liked">-</span></span>
+  <span>No me gusta: <span id="disliked">-</span></span>
+  <span id="location"></span>
+</header>
+<main id="viewer">Cargando...</main>
+<div id="error" role="alert"></div>
+<footer>
+  <button type="button" id="dislike">No me gusta <kbd>&larr;</kbd></button>
+  <button type="button" id="skip">Saltar <kbd>&darr;</kbd></button>
+  <button type="button" id="like">Me gusta <kbd>&rarr;</kbd></button>
+  <button type="button" id="undo">Deshacer <kbd>Retroceso</kbd></button>
+</footer>
+<script>
+"use strict";
+
+const LABELS = { inbox: "Nueva", approved: "Ya en uso" };
+const element = (id) => document.getElementById(id);
+const locations = new Map();
+let queue = [];
+let busy = true;     // hay una peticion en curso
+let visible = false; // no se vota una imagen que aun no se ve
+let nextImage = null;
+
+const imageUrl = (id) => "/images/" + encodeURIComponent(id);
+const showError = (message) => { element("error").textContent = message; };
+
+async function request(path, body) {
+  const options = { signal: AbortSignal.timeout(15000) };
+  if (body !== undefined) {
+    options.method = "POST";
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "error " + response.status);
+  return data;
+}
+
+function showCounts(counts) {
+  for (const name of ["pending", "liked", "disliked"]) {
+    element(name).textContent = counts[name];
+  }
+}
+
+function show() {
+  visible = false;
+  const current = queue[0];
+  element("location").textContent = current ? LABELS[current.location] || "" : "";
+  if (!current) {
+    element("viewer").textContent = "No quedan imágenes por revisar.";
+    return;
+  }
+  const image = new Image();
+  image.alt = current.id;
+  image.className = "loading";
+  image.onload = () => {
+    image.className = "";
+    if (image.isConnected) visible = true;
+  };
+  image.onerror = () => {
+    if (image.isConnected) showError("No se pudo cargar " + current.id + "; puedes saltarla.");
+  };
+  image.src = imageUrl(current.id);
+  element("viewer").replaceChildren(image);
+  if (queue.length > 1) {
+    nextImage = new Image();
+    nextImage.src = imageUrl(queue[1].id);
+  }
+}
+
+// solo una peticion a la vez; si falla se muestra el error y no se avanza
+async function run(action) {
+  if (busy) return;
+  busy = true;
+  showError("");
+  try {
+    await action();
+  } catch (error) {
+    showError("Fallo: " + error.message);
+  } finally {
+    busy = false;
+  }
+}
+
+function vote(liked) {
+  if (!visible) return;
+  run(async () => {
+    const data = await request("/api/vote", { id: queue[0].id, liked });
+    showCounts(data.counts);
+    queue.shift();
+    show();
+  });
+}
+
+function skip() {
+  if (busy || queue.length === 0) return;
+  showError("");
+  queue.push(queue.shift());
+  show();
+}
+
+function undo() {
+  run(async () => {
+    const data = await request("/api/undo", {});
+    showCounts(data.counts);
+    queue = queue.filter((image) => image.id !== data.id);
+    queue.unshift({ id: data.id, location: locations.get(data.id) });
+    show();
+  });
+}
+
+const ACTIONS = {
+  ArrowRight: () => vote(true),
+  ArrowLeft: () => vote(false),
+  ArrowDown: skip,
+  Backspace: undo,
+  z: undo, // Vimium se queda con la z, por eso no es la unica
+};
+
+element("like").addEventListener("click", () => vote(true));
+element("dislike").addEventListener("click", () => vote(false));
+element("skip").addEventListener("click", skip);
+element("undo").addEventListener("click", undo);
+
+document.addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.repeat) {
+    event.preventDefault(); // tambien el Enter mantenido sobre un boton
+    return;
+  }
+  const action = ACTIONS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  if (!action) return;
+  event.preventDefault();
+  action();
+});
+
+async function load() {
+  try {
+    const data = await request("/api/queue");
+    queue = data.images;
+    for (const image of queue) locations.set(image.id, image.location);
+    showCounts(data.counts);
+    show();
+    busy = false;
+  } catch (error) {
+    element("viewer").textContent = "";
+    showError("No se pudo cargar la lista (recarga la página): " + error.message);
+  }
+}
+
+load();
+</script>
+</body>
+</html>

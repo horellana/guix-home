@@ -1,3 +1,15 @@
+import ast
+import json
+import logging
+import os
+import sqlite3
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
 from wallpaper_downloader.main import get_extension
 
 
@@ -32,6 +44,11 @@ def test_search_makes_one_request_per_query_and_color_without_duplicates(monkeyp
     urls = []
 
     class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
         def json(self):
             return {"data": [{"id": "abc123", "path": "http://x/abc123.png", "file_type": "image/png"}]}
 
@@ -73,6 +90,11 @@ def test_search_requests_every_page_of_every_query_and_color(monkeypatch):
     urls = []
 
     class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
         def json(self):
             n = len(urls)
             return {"data": [{"id": f"id{n}", "path": "http://x/a.png", "file_type": "image/png"}]}
@@ -101,3 +123,229 @@ def test_download_skips_files_that_already_exist(tmp_path, monkeypatch):
     main.download_wallpaper("http://x/abc.png", str(target), logging.getLogger())
 
     assert target.read_bytes() == b"old"
+
+
+# --- main(argv) contra un servidor local que imita a Wallhaven ---
+
+
+class FakeWallhaven:
+    """Busqueda e imagenes servidas por HTTP real; cuenta las peticiones por ruta."""
+
+    def __init__(self):
+        self.results = []          # filas que devuelve cualquier busqueda sin respuesta propia
+        self.by_query = {}         # q -> (estado, cuerpo)
+        self.images = {}           # ruta -> (estado, cuerpo, longitud declarada)
+        self.requests = []         # rutas pedidas, sin la query
+
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            timeout = 5
+
+            def do_GET(self):
+                url = urlparse(self.path)
+                fake.requests.append(url.path)
+                if url.path == "/api/v1/search":
+                    query = parse_qs(url.query).get("q", [None])[0]
+                    default = (200, json.dumps({"data": fake.results}).encode())
+                    status, body = fake.by_query.get(query, default)
+                    length = len(body)
+                else:
+                    status, body, length = fake.images.get(url.path, (404, b"not found", 9))
+                self.send_response(status)
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass  # si no, las rutas pedidas acabarian en el stderr que se comprueba
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def add(self, image_id, file_type="image/png", content=None):
+        """Publica una imagen y devuelve su fila de busqueda."""
+        path = f"/img/{len(self.images)}/{image_id.rsplit('/', 1)[-1]}"
+        content = f"pixels of {image_id}".encode() if content is None else content
+        self.images[path] = (200, content, len(content))
+        row = {"id": image_id, "path": self.url + path, "file_type": file_type}
+        self.results.append(row)
+        return row
+
+    def path_of(self, row):
+        return row["path"].removeprefix(self.url)
+
+    def image_requests(self):
+        return [path for path in self.requests if path.startswith("/img/")]
+
+
+@pytest.fixture
+def wallhaven(monkeypatch):
+    from wallpaper_downloader import main
+
+    fake = FakeWallhaven()
+    thread = threading.Thread(target=fake.server.serve_forever, args=(0.01,), daemon=True)
+    thread.start()
+    monkeypatch.setattr(main, "BASE_URL", fake.url + "/api/v1/search")
+    yield fake
+    fake.server.shutdown()
+    fake.server.server_close()
+    thread.join(timeout=5)
+
+
+def run_downloader(output, *extra):
+    from wallpaper_downloader import main
+
+    return main.main(["-o", str(output), "-c", "GENERAL", *map(str, extra)])
+
+
+def reported_errors(capsys, caplog):
+    # lo que acabaria en stderr: lo escrito directamente y los avisos de logging
+    # (pytest intercepta estos ultimos antes de que lleguen a stderr)
+    logged = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    return capsys.readouterr().err + "\n".join(logged)
+
+
+def files_under(root):
+    return sorted(p for p in root.rglob("*") if p.is_file())
+
+
+def test_images_already_on_disk_are_not_downloaded_again(wallhaven, tmp_path, db_path, dirs, put):
+    put("inbox", "old1.jpg")
+    put("approved", "old2.png")
+    assert not dirs["rejected"].exists()
+    # old1 llega ahora como png: solo el id visto puede evitar la descarga
+    wallhaven.add("old1")
+    wallhaven.add("old2")
+    new = wallhaven.add("new1")
+
+    code = run_downloader(dirs["inbox"], "--db", db_path,
+                          "--known-dir", dirs["approved"], "--known-dir", dirs["rejected"])
+
+    assert code == 0
+    assert wallhaven.image_requests() == [wallhaven.path_of(new)]
+    assert (dirs["inbox"] / "new1.png").read_bytes() == b"pixels of new1"
+
+
+def test_rejected_and_deleted_image_is_never_downloaded_again(
+        wallhaven, db_path, dirs, open_store):
+    wallhaven.add("abc123")
+    assert run_downloader(dirs["inbox"], "--db", db_path, "--known-dir", dirs["approved"],
+                          "--known-dir", dirs["rejected"]) == 0
+    with open_store() as store:
+        store.vote("abc123", False)
+    (dirs["rejected"] / "abc123.png").unlink()
+    wallhaven.requests.clear()
+
+    assert run_downloader(dirs["inbox"], "--db", db_path) == 0
+
+    assert wallhaven.image_requests() == []
+    assert list(dirs["inbox"].iterdir()) == []
+
+
+@pytest.mark.parametrize("failure", ["not_found", "truncated"])
+def test_one_failing_image_is_reported_and_retried_on_the_next_run(
+        wallhaven, db_path, dirs, capsys, caplog, failure):
+    bad = wallhaven.add("bad111")
+    wallhaven.add("good22")
+    bad_path = wallhaven.path_of(bad)
+    healthy = wallhaven.images[bad_path]
+    if failure == "not_found":
+        wallhaven.images[bad_path] = (404, b"not found", 9)
+    else:
+        wallhaven.images[bad_path] = (200, b"pix", 1000)
+
+    code = run_downloader(dirs["inbox"], "--db", db_path)
+
+    assert code == 1
+    assert [p.name for p in dirs["inbox"].iterdir()] == ["good22.png"]
+    assert "bad111" in reported_errors(capsys, caplog)
+
+    wallhaven.images[bad_path] = healthy
+    wallhaven.requests.clear()
+
+    assert run_downloader(dirs["inbox"], "--db", db_path) == 0
+    assert wallhaven.image_requests() == [bad_path]
+    assert (dirs["inbox"] / "bad111.png").read_bytes() == b"pixels of bad111"
+
+
+@pytest.mark.parametrize("status, body", [(500, b"server error"), (200, b"<html>not json</html>")])
+def test_one_failing_search_does_not_stop_the_others(
+        wallhaven, db_path, dirs, capsys, caplog, status, body):
+    wallhaven.add("abc123")
+    wallhaven.by_query["broken"] = (status, body)
+
+    code = run_downloader(dirs["inbox"], "--db", db_path, "-q", "broken", "-q", "fine")
+
+    assert code == 1
+    assert (dirs["inbox"] / "abc123.png").read_bytes() == b"pixels of abc123"
+    assert reported_errors(capsys, caplog).strip()
+
+
+def test_failed_local_write_leaves_nothing_behind_and_is_retried(
+        wallhaven, db_path, dirs, monkeypatch):
+    wallhaven.add("abc123")
+
+    def fail(*args, **kwargs):
+        raise OSError("disco lleno")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", fail)
+        code = run_downloader(dirs["inbox"], "--db", db_path)
+
+    assert code == 1
+    assert list(dirs["inbox"].iterdir()) == []
+    assert run_downloader(dirs["inbox"], "--db", db_path) == 0
+    assert (dirs["inbox"] / "abc123.png").read_bytes() == b"pixels of abc123"
+
+
+@pytest.mark.parametrize("suffix", ["", "/"])
+def test_without_database_downloads_into_the_output_directory(
+        wallhaven, tmp_path, capsys, suffix):
+    row = wallhaven.add("abc123")
+    output = tmp_path / "missing" / "out"
+
+    code = run_downloader(f"{output}{suffix}")
+
+    assert code == 0
+    assert files_under(tmp_path) == [output / "abc123.png"]
+    assert files_under(Path(os.environ["HOME"])) == []
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    line = ast.literal_eval(lines[0])
+    assert set(line) == {"action", "url", "output_path"}
+    assert line["action"] == "DOWNLOAD_WALLPAPER"
+    assert line["url"] == row["path"]
+    assert Path(line["output_path"]) == output / "abc123.png"
+
+
+def test_database_from_a_newer_version_stops_before_any_request(
+        wallhaven, db_path, dirs, capsys, caplog):
+    wallhaven.add("abc123")
+    db_path.parent.mkdir(parents=True)
+    connection = sqlite3.connect(db_path)
+    connection.execute("PRAGMA user_version = 2")
+    connection.close()
+
+    code = run_downloader(dirs["inbox"], "--db", db_path)
+
+    assert code == 1
+    assert reported_errors(capsys, caplog).strip()
+    assert wallhaven.requests == []
+
+
+@pytest.mark.parametrize("image_id, file_type", [
+    ("../escape", "image/png"),
+    ("sneaky", "image/png/../../../escape"),
+])
+def test_hostile_search_result_writes_nothing_outside_the_output_directory(
+        wallhaven, tmp_path, image_id, file_type):
+    output = tmp_path / "a" / "b" / "out"
+    output.mkdir(parents=True)
+    wallhaven.add(image_id, file_type)
+    wallhaven.add("good22")
+
+    code = run_downloader(output)
+
+    assert code == 1
+    assert files_under(tmp_path) == [output / "good22.png"]

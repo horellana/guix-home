@@ -323,6 +323,17 @@
 		   (file-append plantuml "/share/java/plantuml.jar") 
 		   "\")\n"))
 
+;; Carpetas y base de datos de wallpapers. El inbox y los rechazados van al lado
+;; de ~/images/wallpapers, no dentro: random-wallpaper la recorre entera.
+(define wallpapers-approved-dir
+  (string-append (getenv "HOME") "/images/wallpapers/4k"))
+(define wallpapers-inbox-dir
+  (string-append (getenv "HOME") "/images/wallpapers-inbox"))
+(define wallpapers-rejected-dir
+  (string-append (getenv "HOME") "/images/wallpapers-rejected"))
+(define wallpapers-db
+  (string-append (getenv "HOME") "/.local/share/wallpapers/wallpapers.db"))
+
 ;; Descargador de wallpapers: la fuente vive en este mismo repo, así que
 ;; `local-file' evita mantener una copia sincronizada en ~/guix-packages.
 ;; pyproject-build-system envuelve bin/wallpaper-downloader con GUIX_PYTHONPATH,
@@ -559,9 +570,6 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		#~(job
 		   '(next-hour)
 		   (string-append
-		    ;; el script no crea el directorio destino
-		    "mkdir -p " #$(string-append (getenv "HOME") "/images/wallpapers/4k")
-		    " && "
 		    #$(file-append wallpaper-downloader "/bin/wallpaper-downloader")
 		    " --category GENERAL"
 		    ;; una peticion por combinacion consulta x color (negro y gris oscuro de la paleta de Wallhaven)
@@ -569,18 +577,28 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		    " --color 000000 --color 424153"
 			    ;; los mejores del ultimo año, 3 paginas por combinacion; lo ya descargado se omite
 			    " --sorting toplist --top-range 1y --pages 3"
-		    ;; el script concatena output-path + nombre: la barra final importa
-		    " --output-path " #$(string-append (getenv "HOME")
-						       "/images/wallpapers/4k/"))
+		    ;; al inbox: solo pasan a la rotación con un voto en wallpaper-review
+		    " --output-path " #$wallpapers-inbox-dir
+		    ;; la base recuerda lo ya visto para no volver a bajar lo movido o borrado
+		    " --db " #$wallpapers-db
+		    " --known-dir " #$wallpapers-approved-dir
+		    " --known-dir " #$wallpapers-rejected-dir)
 		   "wallpaper-downloader-job")))))
 
     (service home-bash-service-type
 	     (home-bash-configuration
 	      (guix-defaults? #t)
 	      (aliases
-               '(("warp-on"     . "(cd $HOME/Projects/warp; guix shell --substitute-urls='https://ci.guix.gnu.org https://bordeaux.guix.gnu.org' wireguard-tools openresolv -- sudo wg-quick up ./wgcf-profile.conf)")
+               `(("warp-on"     . "(cd $HOME/Projects/warp; guix shell --substitute-urls='https://ci.guix.gnu.org https://bordeaux.guix.gnu.org' wireguard-tools openresolv -- sudo wg-quick up ./wgcf-profile.conf)")
                  ("warp-off"    . "(cd $HOME/Projects/warp; guix shell --substitute-urls='https://ci.guix.gnu.org https://bordeaux.guix.gnu.org' wireguard-tools openresolv -- sudo wg-quick down ./wgcf-profile.conf)")
                  ("warp-status" . "(cd $HOME/Projects/warp; guix shell --substitute-urls='https://ci.guix.gnu.org https://bordeaux.guix.gnu.org' wireguard-tools openresolv -- sudo wg show)")
+		 ;; página local para votar los wallpapers del inbox
+		 ("wallpaper-review"
+		  . ,#~(string-append #$(file-append wallpaper-downloader "/bin/wallpaper-review")
+				      " --inbox " #$wallpapers-inbox-dir
+				      " --approved " #$wallpapers-approved-dir
+				      " --rejected " #$wallpapers-rejected-dir
+				      " --db " #$wallpapers-db))
 		 ("audio-output" . "$HOME/.local/bin/audio-output-switch")
 		 ("guix-system-update" . "nice -n 20 guix pull && nice -n 20 sudo guix system reconfigure $HOME/.config/guix-system/system-config.scm")
 		 ("guix-home-update" . "nice -n 20 guix pull && nice -n 20 guix home reconfigure $HOME/.config/guix-home/home-config.scm")))

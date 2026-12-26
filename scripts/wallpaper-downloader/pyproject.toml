@@ -7,6 +7,7 @@ dependencies = ["requests"]
 
 [project.scripts]
 wallpaper-downloader = "wallpaper_downloader.main:main"
+wallpaper-review = "wallpaper_downloader.review:main"
 
 [build-system]
 requires = ["setuptools"]
@@ -14,6 +15,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["wallpaper_downloader"]
+
+[tool.setuptools.package-data]
+wallpaper_downloader = ["static/*.html"]
 
 [tool.ruff]
 line-length = 100
