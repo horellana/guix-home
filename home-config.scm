@@ -384,6 +384,24 @@
 API de Wallhaven a un directorio local, omitiendo los que ya existen.")
     (license license:gpl3+)))
 
+;; Atajo de sway: vota "no me gusta" el fondo actual, pone otro y avisa.
+(define wallpaper-dislike-script
+  (mixed-text-file
+   "wallpaper-dislike"
+   "if " wallpaper-downloader "/bin/wallpaper-dislike"
+   " --inbox " wallpapers-inbox-dir
+   " --approved " wallpapers-approved-dir
+   " --rejected " wallpapers-rejected-dir
+   " --db " wallpapers-db
+   " --swaymsg " sway "/bin/swaymsg\n"
+   "then\n"
+   "  " random-wallpaper-script "\n"
+   "  " libnotify "/bin/notify-send 'Fondo descartado'"
+   " 'Para recuperarlo: wallpaper-review y Retroceso'\n"
+   "else\n"
+   "  " libnotify "/bin/notify-send -u critical 'No se pudo descartar el fondo'\n"
+   "fi\n"))
+
 (define random-wallpaper-lock
   (program-file
    "random-wallpaper-lock"
@@ -779,6 +797,7 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		     `(".emacs.d/init.el" ,(local-file "emacs/init.el"))
 		     `(".config/foot/foot.ini" ,(local-file "foot/foot.ini"))
 		     `(".config/sway/config" ,(local-file "sway/sway.conf"))
+		     `(".config/sway/wallpaper-dislike" ,wallpaper-dislike-script)
 		     `(".config/sway/clip-to-mac" ,(local-file "sway/clip-to-mac"))
 		     `(".config/sway/laptop-output" ,(local-file "sway/laptop-output"))
 		     `(".config/mako/config" ,(local-file "mako/config"))

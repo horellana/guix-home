@@ -9,6 +9,7 @@ dependencies = ["numpy", "onnxruntime", "pillow", "requests", "scikit-learn"]
 wallpaper-downloader = "wallpaper_downloader.main:main"
 wallpaper-review = "wallpaper_downloader.review:main"
 wallpaper-classify = "wallpaper_downloader.classify:main"
+wallpaper-dislike = "wallpaper_downloader.dislike:main"
 
 [build-system]
 requires = ["setuptools"]
