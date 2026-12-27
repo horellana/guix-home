@@ -730,7 +730,13 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		 (host-name "192.168.100.173")
 		 (port 2222)
 		 (user "hector")
-		 (identity-file "~/.ssh/id_mac"))))))
+		 (identity-file "~/.ssh/id_mac"))
+		;; Sin identity-file: la clave autorizada es la de gpg-agent.
+		(openssh-host
+		 (name "x260 x260.local")
+		 (host-name "x260.local")
+		 (user "hector")
+		 (extra-content "  PreferredAuthentications publickey\n"))))))
 
     (simple-service 'guix-emacs-config
 		    home-files-service-type
