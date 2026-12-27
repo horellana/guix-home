@@ -735,6 +735,8 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		(openssh-host
 		 (name "x260 x260.local")
 		 (host-name "x260.local")
+		 ;; mDNS puede dar su IPv6 pública, y su firewall solo admite la LAN.
+		 (address-family AF_INET)
 		 (user "hector")
 		 (extra-content "  PreferredAuthentications publickey\n"))))))
 
