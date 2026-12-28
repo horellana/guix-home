@@ -10,6 +10,9 @@ border-radius=6
 padding=12
 margin=12
 width=380
+# Altura máxima: las cortas se encogen solas. Chrome antepone al mensaje el
+# dominio y una línea vacía, y con los 100 px por defecto el texto se recortaba.
+height=300
 icons=1
 icon-path=/home/hector/.guix-home/profile/share/icons/Flat-Remix-Blue-Dark
 max-icon-size=48
