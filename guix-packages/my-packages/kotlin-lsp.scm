@@ -52,7 +52,7 @@
 (define-public kotlin-lsp
   (package
     (name "kotlin-lsp")
-    (version "271.4960.0")
+    (version "271.6135.0")
     (source
      (origin
        (method url-fetch)
@@ -60,7 +60,7 @@
              "https://download.jetbrains.com/language-server/kotlin-server/"
              version "/kotlin-server-" version ".tar.gz"))
        (sha256
-        (base32 "1bzbwng9ydx1bdniljz0rjmsjria3mnamy9rd3prkyp5y98b3xwp"))))
+        (base32 "13fhkwginsnk6j6ymrifl7d0z5vb2k5m51zbdjnjsqllpmc7nh70"))))
     (build-system copy-build-system)
     (arguments
      `(#:install-plan '(("." "share/kotlin-lsp"))

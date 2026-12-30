@@ -66,14 +66,14 @@ con sus dependencias de producción y deja el árbol node_modules como salida."
 (define-public openspec
   (package
     (name "openspec")
-    (version "2.4.1")
+    (version "2.5.0")
     (source
      (origin
        (method npm-install-fetch)
        (uri (string-append "@fission-ai/openspec@" version))
        (file-name (string-append name "-" version "-node-modules"))
        (sha256
-        (base32 "0nf5ml6q1lcyw6vlxvf5vdng6397qnz402abar9j2ys8hx9gig37"))))
+        (base32 "11qs50ks0d0w3afh91by1zjgb3kqbln4df2cgpphgx6xbyyi2dw4"))))
     (build-system copy-build-system)
     (arguments
      (list
