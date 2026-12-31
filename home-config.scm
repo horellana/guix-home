@@ -538,7 +538,12 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
                                       "timeout 900" (string-append "'" #$(file-append elogind "/bin/loginctl") " suspend'")
                                       
                                       ;; before-sleep: Lock Screen
-                                      "before-sleep" #$random-wallpaper-lock)
+                                      "before-sleep" #$random-wallpaper-lock
+
+                                      ;; after-resume: el "resume" de arriba a veces no llega
+                                      ;; tras una suspensión.  En segundo plano, para no
+                                      ;; detener a swayidle (-w) mientras reintenta.
+                                      "after-resume" "'sh $HOME/.config/sway/wake-outputs &'")
                                      
                                      ;; Join all parts with a space
                                      " "))
@@ -821,6 +826,7 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
 		     `(".config/sway/wallpaper-dislike" ,wallpaper-dislike-script)
 		     `(".config/sway/clip-to-mac" ,(local-file "sway/clip-to-mac"))
 		     `(".config/sway/laptop-output" ,(local-file "sway/laptop-output"))
+		     `(".config/sway/wake-outputs" ,(local-file "sway/wake-outputs"))
 		     `(".config/mako/config" ,(local-file "mako/config"))
 		     `(".config/swaylock/config" ,(local-file "swaylock/config"))
 		     `(".config/kanshi/config" ,(local-file "kanshi/config"))

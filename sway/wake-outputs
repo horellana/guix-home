@@ -1,0 +1,57 @@
+#!/bin/sh
+# Enciende las pantallas y reintenta hasta que sway tenga alguna funcionando.
+# Hace falta porque (visto el 2026-12-31):
+#  - swayidle puede perder el "resume" que hace dpms on: al despertar, sway
+#    sigue recordando las pantallas como apagadas y todo queda negro.
+#  - al volver a la VT de sway, su primer modeset puede fallar ("Search for
+#    valid config failed") y sway no lo reintenta: queda la imagen anterior.
+# Lo llaman swayidle (after-resume) y sway (Mod+Shift+F12, también bloqueado).
+# Registro: ~/.local/state/wake-outputs.log
+tries=${WAKE_OUTPUTS_TRIES:-10}
+pause=${WAKE_OUTPUTS_PAUSE:-1}
+here=$(dirname "$0")
+runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+mkdir -p "$state"
+
+# Una sola instancia: el atajo puede coincidir con el despertar.
+exec 9>"$runtime/wake-outputs.lock"
+flock -n 9 || exit 0
+
+if [ -z "$SWAYSOCK" ]; then
+    SWAYSOCK=$(find "$runtime" -maxdepth 1 -name 'sway-ipc.*.sock' -print -quit)
+    export SWAYSOCK
+fi
+
+log() { echo "$(date '+%F %T') $*" >>"$state/wake-outputs.log"; }
+
+# Alguna salida activa y encendida, y ninguna activa pero apagada. eDP-1
+# desactivada por la tapa es normal, así que no se exige que estén todas.
+outputs_ok() {
+    printf '%s' "$1" | jq -e 'any(.[]; .active and .power) and
+        all(.[]; (.active | not) or .power)' >/dev/null 2>&1
+}
+
+good=0
+n=1
+while [ "$n" -le "$tries" ]; do
+    # 9>&-: que ningún hijo herede el candado.
+    timeout 2 swaymsg 'output * power on' >/dev/null 2>&1 9>&-
+    # laptop-output vuelve a decidir eDP-1 según la tapa y fuerza otro modeset.
+    [ "$n" -gt 1 ] && [ "$good" -eq 0 ] &&
+        timeout 3 sh "$here/laptop-output" >/dev/null 2>&1 9>&-
+    sleep "$pause"
+    outs=$(timeout 2 swaymsg -r -t get_outputs 2>/dev/null 9>&- |
+               jq -c '[.[] | {name, active, power}]' 2>/dev/null)
+    log "intento $n: ${outs:-sway no responde}"
+    # Dos veces seguidas: al despertar, el monitor externo aparece y desaparece.
+    if outputs_ok "$outs"; then
+        good=$((good + 1))
+        [ "$good" -ge 2 ] && { log "ok"; exit 0; }
+    else
+        good=0
+    fi
+    n=$((n + 1))
+done
+log "sin pantallas tras $tries intentos"
+exit 1
