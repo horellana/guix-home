@@ -473,6 +473,12 @@ API de Wallhaven a un directorio local, omitiendo los que ya existen.")
          (ensure-dir (string-append home "/.local"))
          (ensure-dir log-dir)
 
+         ;; Sesión propia: al reiniciar swayidle, shepherd mata a todo su grupo
+         ;; de procesos.  Ahí quedaba el ayudante PAM de swaylock; sin él,
+         ;; swaylock muere y sway deja la pantalla roja hasta que otro bloquee.
+         ;; setsid falla si ya es líder de grupo: entonces no hace falta.
+         (false-if-exception (setsid))
+
          (with-output-to-port (open-file (string-append log-dir "/random-wallpaper-lock.log") "a")
            (lambda ()
              (display (string-append "Locking at " (strftime "%c" (localtime (current-time))) "\n"))
